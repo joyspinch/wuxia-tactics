@@ -1,72 +1,109 @@
 using System;
 using System.IO;
 using System.Collections.Generic;
+using Platform;
 
 namespace Wx;
 
-// 局外存档：战绩、声望、解锁（纯文本 key=value）。
+// 局外存档文件层：MetaData（src/game/Meta.zan）↔ SafeSave 信封（版本 + CRC32，原子写 + .bak）。
+// 新位置：AppPaths 用户数据目录 saves/profile.sav
+//   macOS   ~/Library/Application Support/JianghuGambit/saves/profile.sav
+//   Windows %APPDATA%\ZanGames\JianghuGambit\saves\profile.sav
+//   Linux   ~/.local/share/JianghuGambit/saves/profile.sav
+// 旧位置（v1 纯文本）：~/.wuxia-tactics/profile.txt 或 %APPDATA%\wuxia-tactics\profile.txt。
+// 新档不存在而旧档存在 → 读旧档 → 写新档 → 旧档改名 profile.txt.migrated（不删除）。
 public class Profile {
-    public int runs;
-    public int wins;
-    public int renown;
-    public int bestLayer;
-    string path;
+    public MetaData data;
+    public string path;
+    public bool disabled;
+    public string migratedFrom;
+    public string note;
+    public bool justUnlocked;
 
     public Profile() {
-        string dir = Environment.GetEnvironmentVariable("APPDATA");
-        if (dir == null || dir == "") {
-            string home = Environment.GetEnvironmentVariable("HOME");
-            if (home == null || home == "") { home = Path.GetTempPath(); }
-            dir = Path.Combine(home, ".wuxia-tactics");
+        this.Setup();
+        // 自动化（巡演 / 自动驾驶）默认不碰真实存档；WX_PROFILE_DIR 或 ZAN_DATA_DIR 显式指定时照常读写
+        string alt = Environment.GetEnvironmentVariable("WX_PROFILE_DIR");
+        string dataDir = Environment.GetEnvironmentVariable("ZAN_DATA_DIR");
+        bool automation = !Profile.Empty(Environment.GetEnvironmentVariable("WX_AUTOPLAY")) || !Profile.Empty(Environment.GetEnvironmentVariable("WX_TOUR"))
+            || !Profile.Empty(Environment.GetEnvironmentVariable("WX_PADTEST"));
+        if (!Profile.Empty(alt)) {
+            AppPaths.Ensure(alt);
+            this.path = Path.Combine(alt, "profile.sav");
+        } else if (automation && Profile.Empty(dataDir)) {
+            this.disabled = true;
+            return;
         } else {
-            dir = Path.Combine(dir, "wuxia-tactics");
+            this.path = AppPaths.SaveFile("profile");
         }
-        string over = Environment.GetEnvironmentVariable("WX_PROFILE_DIR");
-        if (over != null && over != "") { dir = over; }
-        if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
-        this.path = Path.Combine(dir, "profile.txt");
-        this.Load();
+        this.Load(Profile.LegacyFiles(Environment.GetEnvironmentVariable("APPDATA"), Environment.GetEnvironmentVariable("HOME")));
     }
 
-    void Load() {
-        if (!File.Exists(this.path)) { return; }
-        string text = File.ReadAllText(this.path);
-        List<string> lines = text.Split('\n');
-        for (int i = 0; i < lines.Count; i = i + 1) {
-            string ln = lines[i].Trim();
-            int eq = ln.IndexOf("=");
-            if (eq <= 0) { continue; }
-            string k = ln.Substring(0, eq);
-            int v = Convert.ToInt32(ln.Substring(eq + 1));
-            if (k == "runs") { this.runs = v; }
-            else if (k == "wins") { this.wins = v; }
-            else if (k == "renown") { this.renown = v; }
-            else if (k == "bestLayer") { this.bestLayer = v; }
+    // 测试用
+    public Profile(string savePath, List<string> legacy) {
+        this.Setup();
+        this.path = savePath;
+        this.Load(legacy);
+    }
+
+    void Setup() { this.data = new MetaData(); this.migratedFrom = ""; this.note = ""; }
+    static bool Empty(string s) { return s == null || s == ""; }
+
+    public static List<string> LegacyFiles(string appdata, string home) {
+        List<string> r = new List<string>();
+        if (!Profile.Empty(appdata)) { r.Add(Path.Combine(Path.Combine(appdata, "wuxia-tactics"), "profile.txt")); }
+        if (!Profile.Empty(home)) { r.Add(Path.Combine(Path.Combine(home, ".wuxia-tactics"), "profile.txt")); }
+        return r;
+    }
+    public static bool LooksLikeLegacy(string text) {
+        return text != null && (text.StartsWith("runs=") || text.Contains("\nruns="));
+    }
+
+    void Load(List<string> legacy) {
+        SaveData d = SafeSave.Read(this.path);
+        if (d.ok) {
+            this.data.Parse(d.payload);
+            if (d.recovered) { this.note = "recovered from " + d.source; }
+            return;
+        }
+        if (File.Exists(this.path)) {
+            string aside = this.path + ".corrupt";
+            if (File.Exists(aside)) { File.Delete(aside); }
+            File.Move(this.path, aside);
+            this.note = "corrupt save moved to " + aside + " (" + d.error + ")";
+        }
+        for (int i = 0; i < legacy.Count; i = i + 1) {
+            string src = legacy[i];
+            if (!File.Exists(src)) { continue; }
+            string text = File.ReadAllText(src);
+            if (!Profile.LooksLikeLegacy(text)) { continue; }
+            this.data.Parse(text);
+            if (!this.Write()) { this.note = "migration write failed: " + SafeSave.lastError; return; }
+            string done = src + ".migrated";
+            if (File.Exists(done)) { File.Delete(done); }
+            File.Move(src, done);
+            this.migratedFrom = src;
+            return;
         }
     }
+
+    bool Write() { return SafeSave.Write(this.path, this.data.Serialize(), MetaData.Version); }
 
     public void Save() {
-        string s = "runs=" + S.I(this.runs) + "\nwins=" + S.I(this.wins) + "\nrenown=" + S.I(this.renown) + "\nbestLayer=" + S.I(this.bestLayer) + "\n";
-        File.WriteAllText(this.path, s);
+        if (this.disabled) { return; }
+        if (!this.Write()) { Console.WriteLine("[save] write failed: " + SafeSave.lastError); }
     }
 
-    public bool SectUnlocked(int sect) {
-        if (sect < 2) { return true; }
-        return this.wins >= 1 || this.runs >= 3;
-    }
-
-    // 记一局，返回获得的声望
+    // ---- 兼容旧调用 ----
+    public int runs { get { return this.data.runs; } }
+    public int wins { get { return this.data.wins; } }
+    public int renown { get { return this.data.renown; } }
+    public bool SectUnlocked(int sect) { return this.data.SectUnlocked(sect); }
     public int Record(RunState run) {
-        bool wasLocked = !this.SectUnlocked(2);
-        this.runs = this.runs + 1;
-        if (run.won) { this.wins = this.wins + 1; }
-        int layer = run.won ? 10 : run.Layer() + 1;
-        if (layer > this.bestLayer) { this.bestLayer = layer; }
-        int gain = layer * 10 + run.kills + (run.won ? 100 : 0);
-        this.renown = this.renown + gain;
+        bool wasLocked = !this.data.SectUnlocked(2);
+        int gain = this.data.Record(run);
+        this.justUnlocked = wasLocked && this.data.SectUnlocked(2);
         this.Save();
-        this.justUnlocked = wasLocked && this.SectUnlocked(2);
         return gain;
     }
-    public bool justUnlocked;
 }

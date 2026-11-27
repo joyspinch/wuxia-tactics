@@ -6,3 +6,6 @@ ZAN_HOME="${ZAN_HOME:-$HOME/Desktop/zan-lang}"
 mkdir -p build
 "$ZAN_HOME/build/zanc" tests/smoke.zan src/game --auto-stdlib --package-project "$ZAN_HOME" -o build/smoke 2>&1 | grep -v -E "debug info with an invalid version|duplicate libraries|nounwind|^Optimization report|^  (Escape|ARC|DCE|Devirt):|ZANPKG_MISSING" || true
 ./build/smoke
+COMMON="${COMMON:-../common}"
+"$ZAN_HOME/build/zanc" tests/save.zan src/game src/view/Profile.zan "$COMMON/platform/src" "$COMMON/steam/src" --auto-stdlib --package-project "$ZAN_HOME" -o build/save 2>&1 | grep -v -E "debug info with an invalid version|duplicate libraries|nounwind|^Optimization report|^  (Escape|ARC|DCE|Devirt):|ZANPKG_MISSING|^Compiled" || true
+./build/save

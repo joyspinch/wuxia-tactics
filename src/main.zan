@@ -4,6 +4,7 @@ using Gui;
 using Game.Kit;
 using Game.Foundation.Gui;
 using Wx;
+using Platform;
 
 public class Snap {
     [DllImport("zan_gui")]
@@ -169,6 +170,7 @@ public class Loop : IGuiHostLoop {
     double speed = 1;
 
     public void Start(GuiHost host) {
+        AppPaths.Init("ZanGames", "JianghuGambit");
         Sound.Init();
         this.game = new Wx.Game();
         string ap = Environment.GetEnvironmentVariable("WX_AUTOPLAY");

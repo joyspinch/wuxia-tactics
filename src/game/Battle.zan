@@ -122,6 +122,16 @@ public class Battle {
     public int hpScalePct;
     public bool bossFight;
     public int dmgBonus;
+    // 成就用统计
+    public int heroDamage;
+    public int cliffKills;
+    public int friendlyKills;
+    public int impactKills;
+    public int flanks;
+    public int bigCombos;
+    public int interrupts;
+    public int wavesBlocked;
+    int killCause;   // 0 招式 1 坠崖 2 撞击
     public const int StallRound = 7;
 
     public Battle() {
@@ -149,6 +159,8 @@ public class Battle {
         b.round = this.round; b.phase = this.phase; b.resolveIdx = this.resolveIdx;
         b.quiet = true;
         b.nextUid = this.nextUid; b.kills = this.kills; b.hpScalePct = this.hpScalePct; b.bossFight = this.bossFight; b.dmgBonus = this.dmgBonus;
+        b.heroDamage = this.heroDamage; b.cliffKills = this.cliffKills; b.friendlyKills = this.friendlyKills; b.impactKills = this.impactKills;
+        b.flanks = this.flanks; b.bigCombos = this.bigCombos; b.interrupts = this.interrupts; b.wavesBlocked = this.wavesBlocked;
         return b;
     }
 
@@ -471,6 +483,7 @@ public class Battle {
             d = d - a;
         }
         t.hp = t.hp - d;
+        if (t.hero && d > 0) { this.heroDamage = this.heroDamage + d; }
         this.Ev(BEvent.Damage, t, t.x, t.y, dmg, d < dmg ? "格" : null);
         if (t.hp <= 0) { this.Kill(t, src); }
     }
@@ -481,6 +494,9 @@ public class Battle {
         t.hasIntent = false;
         this.Ev(BEvent.Death, t, t.x, t.y, 0, null);
         if (!t.hero) {
+            if (this.killCause == 1) { this.cliffKills = this.cliffKills + 1; }
+            if (this.killCause == 2) { this.impactKills = this.impactKills + 1; }
+            if (src != null && !src.hero && src != t) { this.friendlyKills = this.friendlyKills + 1; }
             this.kills = this.kills + 1;
             if (src != null && src.hero && src.alive) {
                 src.qi = Math.Min(src.qiMax, src.qi + 1);
@@ -514,7 +530,9 @@ public class Battle {
             int nx = t.x + dx; int ny = t.y + dy;
             if (!Battle.InB(nx, ny) || this.T(nx, ny) == TRock) {
                 this.Ev(BEvent.Impact, t, t.x, t.y, 0, "撞");
+                this.killCause = 2;
                 this.Hurt(t, this.ImpactDamage(src), true, src);
+                this.killCause = 0;
                 return;
             }
             Unit o = this.At(nx, ny);
@@ -522,8 +540,10 @@ public class Battle {
                 if (o == src) { return; }
                 this.Ev(BEvent.Impact, t, nx, ny, 0, "撞");
                 int idmg = this.ImpactDamage(src);
+                this.killCause = 2;
                 this.Hurt(t, idmg, true, src);
                 this.Hurt(o, idmg, true, src);
+                this.killCause = 0;
                 return;
             }
             if (this.T(nx, ny) == TCliff) {
@@ -536,7 +556,9 @@ public class Battle {
                     t.x = nx; t.y = ny;
                     this.Ev(BEvent.Move, t, nx, ny, 1, null);
                     this.Ev(BEvent.Text, t, nx, ny, 0, "坠崖");
+                    this.killCause = 1;
                     this.Kill(t, src);
+                    this.killCause = 0;
                     return;
                 }
                 return;
@@ -592,13 +614,14 @@ public class Battle {
             pushDirs.Add(pd);
             if (s.dmg > 0) {
                 int dmg = src.hero ? this.HeroDamage(src, skill, o, dir, flankable) : this.EnemyDamage(src, skill);
-                if (src.hero && flankable && this.IsFlank(src, o, dir)) { this.Ev(BEvent.Text, o, o.x, o.y, 0, "夹击"); }
+                if (src.hero && this.ComboCount(src, o) >= 2) { this.bigCombos = this.bigCombos + 1; }
+                if (src.hero && flankable && this.IsFlank(src, o, dir)) { this.flanks = this.flanks + 1; this.Ev(BEvent.Text, o, o.x, o.y, 0, "夹击"); }
                 else if (src.hero && this.ComboCount(src, o) > 0) { this.Ev(BEvent.Text, o, o.x, o.y, 0, "合击"); }
                 this.Hurt(o, dmg, false, src);
             }
             if (!o.alive) { continue; }
             if (s.poison > 0) { o.poison = o.poison + s.poison; this.Ev(BEvent.Text, o, o.x, o.y, s.poison, "中毒"); }
-            if (s.stun && !o.hero) { o.stunned = true; o.hasIntent = false; this.Ev(BEvent.Text, o, o.x, o.y, 0, "眩晕"); }
+            if (s.stun && !o.hero) { if (o.hasIntent) { this.interrupts = this.interrupts + 1; } o.stunned = true; o.hasIntent = false; this.Ev(BEvent.Text, o, o.x, o.y, 0, "眩晕"); }
             if (s.drainQi > 0 && o.hero) { o.qi = Math.Max(0, o.qi - s.drainQi); this.Ev(BEvent.Text, o, o.x, o.y, 0, "内力 -" + S.I(s.drainQi)); }
             if (s.heal > 0) { this.HealUnit(o, s.heal); }
             if (s.guardGain > 0) { o.guard = o.guard + s.guardGain; this.Ev(BEvent.Guard, o, o.x, o.y, s.guardGain, null); }
@@ -712,6 +735,7 @@ public class Battle {
             Unit o = this.At(w.mx, w.my);
             if (o != null) {
                 this.Ev(BEvent.Text, o, w.mx, w.my, 0, "截住援军");
+                this.wavesBlocked = this.wavesBlocked + 1;
                 this.Hurt(o, 1, true, null);
                 continue;
             }

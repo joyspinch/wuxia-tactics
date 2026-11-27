@@ -79,6 +79,8 @@ public class RunState {
     public int kills;
     public int nodesDone;
     public int timeouts;
+    public int elitesBeaten;
+    public int downs;
     public string lastFoes;
     // 当前节点的待处理内容
     public List<Item> offer;
@@ -291,9 +293,11 @@ public class RunState {
         this.rounds = this.rounds + b.round;
         this.kills = this.kills + b.kills;
         bool won = b.phase == Battle.PWon;
+        if (won && type == MapNode.Elite) { this.elitesBeaten = this.elitesBeaten + 1; }
         for (int i = 0; i < b.units.Count; i = i + 1) {
             Unit u = b.units[i];
             if (!u.hero) { continue; }
+            if (!u.alive) { this.downs = this.downs + 1; }
             Hero h = this.party[u.slot];
             h.hp = u.alive ? u.hp : 1;
             if (won && this.Has(Defs.MRecover)) { h.hp = Math.Min(h.maxHp, h.hp + 3); }
