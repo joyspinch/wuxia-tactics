@@ -1,0 +1,601 @@
+using System;
+using System.Collections.Generic;
+
+namespace Wx;
+
+class DrawItem {
+    public double depth;
+    public int kind;   // 0 道具 1 人物
+    public int x;
+    public int y;
+    public Spr spr;
+}
+
+public partial class Game {
+    const double PanelRX = 1000;
+
+    Spr SprOf(int uid) {
+        for (int i = 0; i < this.sprs.Count; i = i + 1) { if (this.sprs[i].uid == uid) { return this.sprs[i]; } }
+        Unit u = this.battle.ByUid(uid);
+        Spr s = new Spr(uid, u != null ? u.x : 0, u != null ? u.y : 0);
+        this.sprs.Add(s);
+        return s;
+    }
+    double SX(Spr s) { return Art.TileX(s.x, s.y); }
+    double SY(Spr s) { return Art.TileY(s.x, s.y); }
+
+    public Unit Sel() {
+        if (this.battle == null || this.selUid < 0) { return null; }
+        Unit u = this.battle.ByUid(this.selUid);
+        if (u == null || !u.alive || !u.hero) { return null; }
+        return u;
+    }
+
+    // ---------- 更新 ----------
+    void UpdateBattle(double dt) {
+        Battle b = this.battle;
+        for (int i = 0; i < b.units.Count; i = i + 1) {
+            Unit u = b.units[i];
+            Spr s = this.SprOf(u.uid);
+            s.x = Ease.Approach(s.x, u.x, 13, dt);
+            s.y = Ease.Approach(s.y, u.y, 13, dt);
+            s.flash = Math.Max(0, s.flash - dt * 4);
+            s.lunge = Math.Max(0, s.lunge - dt * 5);
+            if (!u.alive) { s.alpha = Math.Max(0, s.alpha - dt * 1.6); } else { s.alpha = Math.Min(1, s.alpha + dt * 4); }
+        }
+        this.DrainEvents();
+        if (b.phase == Battle.PPlayer && b.round != this.lastRound) {
+            this.lastRound = b.round;
+            this.banner = "第 " + S.I(b.round) + " 回合 · 我方出招";
+            if (b.Fatigue() > 0) { this.banner = this.banner + " · 久战力竭"; }
+            this.bannerT = 1.4;
+            this.undo = null;
+            Unit cs0 = this.Sel();
+            if (cs0 == null || cs0.acted) { this.SelectFirstHero(); }
+        }
+        if (b.phase == Battle.PEnemy) {
+            this.enemyTimer = this.enemyTimer - dt;
+            if (this.enemyTimer <= 0) {
+                int idx = b.resolveIdx;
+                bool more = b.EnemyStep();
+                this.actingUid = -1;
+                if (more && idx < b.units.Count) {
+                    for (int k = idx; k < b.resolveIdx && k < b.units.Count; k = k + 1) { this.actingUid = b.units[k].uid; }
+                }
+                this.enemyTimer = more ? 0.55 : 0.2;
+            }
+        }
+        if (b.phase == Battle.PWon || b.phase == Battle.PLost) {
+            if (this.endTimer == 0) {
+                this.banner = b.phase == Battle.PWon ? "大获全胜" : "全军覆没";
+                this.bannerT = 1.6;
+                if (b.phase == Battle.PWon) { Sound.Win(); } else { Sound.Lose(); }
+            }
+            this.endTimer = this.endTimer + dt;
+            if (this.endTimer > 1.6) { this.FinishBattle(); }
+        }
+    }
+
+    void DrainEvents() {
+        Battle b = this.battle;
+        for (int i = 0; i < b.events.Count; i = i + 1) {
+            BEvent e = b.events[i];
+            Spr s = e.uid >= 0 ? this.SprOf(e.uid) : null;
+            double x = Art.TileX(e.x, e.y); double y = Art.TileY(e.x, e.y);
+            if (e.kind == BEvent.Damage) {
+                if (s != null) { s.flash = 1; }
+                this.fx.Text(x, y - 66, "-" + S.I(e.value), 0xFFFF5040, 24);
+                if (e.text != null) { this.fx.Text(x + 24, y - 44, "格", 0xFF80B0FF, 16); }
+                this.fx.Burst(x, y - 30, 10, 0xFFB01818, 160, 4);
+                this.fx.Shake(4);
+                Sound.Hit();
+            } else if (e.kind == BEvent.Heal) {
+                this.fx.Text(x, y - 66, "+" + S.I(e.value), 0xFF60E090, 22);
+            } else if (e.kind == BEvent.Guard) {
+                this.fx.Text(x, y - 80, "架势+" + S.I(e.value), 0xFF80B0FF, 16);
+            } else if (e.kind == BEvent.Death) {
+                this.fx.Burst(x, y - 30, 26, 0xFF201818, 260, 6);
+                this.fx.Shake(7);
+                Sound.Down();
+            } else if (e.kind == BEvent.Text) {
+                this.fx.Text(x, y - 96, e.text, 0xFFFFD060, 17);
+            } else if (e.kind == BEvent.Attack) {
+                if (s != null) {
+                    Unit u = b.ByUid(e.uid);
+                    s.lunge = 1;
+                    s.lungeDir = u != null ? u.facing : 0;
+                    this.fx.Text(this.SX(s), this.SY(s) - 110, e.text, u != null && u.hero ? 0xFFFFF0C0 : 0xFFFFB0A0, 18);
+                }
+                Sound.Swing();
+            } else if (e.kind == BEvent.Impact) {
+                this.fx.Burst(x, y - 10, 14, 0xFF8A7050, 200, 5);
+                this.fx.Shake(8);
+                Sound.Thud();
+            } else if (e.kind == BEvent.Spawn) {
+                this.fx.Burst(x, y - 20, 18, 0xFFD9AE55, 200, 4);
+            }
+        }
+        b.events.Clear();
+    }
+
+    // ---------- 输入 ----------
+    void BattleKey(int code) {
+        Battle b = this.battle;
+        if (b.phase != Battle.PPlayer) { return; }
+        Unit u = this.Sel();
+        if (code == 13 || code == 32) { this.EndTurn(); return; }
+        if (code == 90 || code == 8) { this.Undo(); return; }
+        if (code == 9) { this.NextHero(); return; }
+        if (code == 71 && u != null) { this.ToggleSkill(Defs.SkGuard); return; }
+        if (code >= 49 && code <= 52 && u != null) {
+            int k = code - 49;
+            if (k < u.skills.Count) { this.ToggleSkill(u.skills[k]); }
+        }
+    }
+
+    void ToggleSkill(int sk) {
+        Unit u = this.Sel();
+        if (u == null) { return; }
+        if (this.selSkill == sk) { this.selSkill = -1; return; }
+        if (!this.battle.CanUse(u, sk)) { return; }
+        this.selSkill = sk;
+        this.pvKey = -1;
+        Sound.Tick();
+    }
+
+    void NextHero() {
+        Battle b = this.battle;
+        int start = 0;
+        for (int i = 0; i < b.units.Count; i = i + 1) { if (b.units[i].uid == this.selUid) { start = i + 1; } }
+        for (int k = 0; k < b.units.Count; k = k + 1) {
+            Unit u = b.units[(start + k) % b.units.Count];
+            if (u.alive && u.hero && !u.acted) { this.selUid = u.uid; this.selSkill = -1; return; }
+        }
+    }
+
+    public void EndTurn() {
+        if (this.battle.phase != Battle.PPlayer) { return; }
+        this.selSkill = -1;
+        this.undo = null;
+        this.battle.EndPlayerTurn();
+        this.enemyTimer = 0.35;
+        this.banner = "敌方出招";
+        this.bannerT = 1.0;
+    }
+
+    void Undo() {
+        if (this.undo == null) { return; }
+        Unit cur = this.Sel();
+        if (cur != null && cur.acted) { this.undo = null; return; }
+        this.battle = this.undo;
+        this.battle.quiet = false;
+        this.battle.events.Clear();
+        this.undo = null;
+        this.selSkill = -1;
+        this.pvKey = -1;
+    }
+
+    // 鼠标所在格对应的落点下标
+    int ChoiceAt(List<Choice> cs, int tile) {
+        if (tile < 0) { return -1; }
+        int tx = tile % Battle.N; int ty = tile / Battle.N;
+        for (int i = 0; i < cs.Count; i = i + 1) { if (cs[i].ax == tx && cs[i].ay == ty) { return i; } }
+        for (int i = 0; i < cs.Count; i = i + 1) { if (cs[i].tiles.Contains(tile)) { return i; } }
+        return -1;
+    }
+
+    public bool DoMove(Unit u, int x, int y) {
+        Battle snap = this.battle.Clone();
+        if (!this.battle.HeroMove(u, x, y)) { return false; }
+        this.undo = snap;
+        Sound.Step();
+        return true;
+    }
+
+    public bool DoAct(Unit u, int sk, Choice c) {
+        if (!this.battle.HeroAct(u, sk, c)) { return false; }
+        this.undo = null;
+        this.selSkill = -1;
+        this.pvKey = -1;
+        if (u.acted && !(Defs.Skill(sk).moveAfter)) { this.SelectFirstHero(); }
+        return true;
+    }
+
+    void BoardClick(int tile) {
+        Battle b = this.battle;
+        if (b.phase != Battle.PPlayer || tile < 0) { return; }
+        int tx = tile % Battle.N; int ty = tile / Battle.N;
+        Unit u = this.Sel();
+        Unit at = b.At(tx, ty);
+        if (u != null && this.selSkill >= 0) {
+            List<Choice> cs = b.Choices(u, this.selSkill);
+            int ci = this.ChoiceAt(cs, tile);
+            if (ci >= 0) { this.DoAct(u, this.selSkill, cs[ci]); return; }
+            this.selSkill = -1;
+            if (at != null && at.hero) { this.selUid = at.uid; }
+            return;
+        }
+        if (at != null && at.hero) { this.selUid = at.uid; this.selSkill = -1; Sound.Tick(); return; }
+        if (u != null && b.CanMove(u)) {
+            List<int> r = b.Reach(u);
+            if (r.Contains(tile)) { this.DoMove(u, tx, ty); }
+        }
+    }
+
+    // ---------- 绘制 ----------
+    void DrawBattle() {
+        Battle b = this.battle;
+        if (b == null) { return; }
+        Art.Background(this.time, 0);
+        int hover = Art.PickTile(this.mx, this.my);
+        if (this.mx < 250 || this.mx > PanelRX - 4 || this.my > 600) { hover = -1; }
+        this.hoverTile = hover;
+        Unit sel = this.Sel();
+        Unit hoverUnit = hover >= 0 ? b.At(hover % Battle.N, hover / Battle.N) : null;
+
+        // 1. 地面
+        for (int y = 0; y < Battle.N; y = y + 1) {
+            for (int x = 0; x < Battle.N; x = x + 1) { Art.Tile(b, x, y); }
+        }
+        // 2. 平面覆盖：移动范围
+        List<Choice> cs = null;
+        int ci = -1;
+        if (sel != null && b.phase == Battle.PPlayer) {
+            if (this.selSkill >= 0 && b.CanUse(sel, this.selSkill)) {
+                cs = b.Choices(sel, this.selSkill);
+                ci = this.ChoiceAt(cs, hover);
+            } else if (b.CanMove(sel)) {
+                List<int> r = b.Reach(sel);
+                for (int i = 0; i < r.Count; i = i + 1) {
+                    int t = r[i];
+                    double cx = Art.TileX(t % Battle.N, t / Battle.N); double cy = Art.TileY(t % Battle.N, t / Battle.N);
+                    G.IsoDiamond(cx, cy, Art.TW / 2 - 3, Art.TH / 2 - 1.5, t == hover ? 0x9060A0E0 : 0x503D78B8);
+                }
+            }
+        }
+        // 敌方意图
+        double pulse = 0.55 + 0.25 * Math.Sin(this.time * 4);
+        for (int i = 0; i < b.units.Count; i = i + 1) {
+            Unit e = b.units[i];
+            if (!e.alive || e.hero || !e.hasIntent) { continue; }
+            bool focus = hoverUnit == e || this.actingUid == e.uid;
+            bool faded = hoverUnit != null && !hoverUnit.hero && hoverUnit != e;
+            Choice ic = b.IntentChoice(e);
+            int col = G.A(Art.Danger, (faded ? 0.18 : (focus ? 0.8 : pulse * 0.6)));
+            for (int k = 0; k < ic.tiles.Count; k = k + 1) {
+                int t = ic.tiles[k];
+                G.IsoDiamond(Art.TileX(t % Battle.N, t / Battle.N), Art.TileY(t % Battle.N, t / Battle.N), Art.TW / 2 - 4, Art.TH / 2 - 2, col);
+            }
+            if (focus) {
+                for (int k = 0; k < ic.path.Count; k = k + 1) {
+                    int t = ic.path[k];
+                    G.IsoOutline(Art.TileX(t % Battle.N, t / Battle.N), Art.TileY(t % Battle.N, t / Battle.N), Art.TW / 2 - 6, Art.TH / 2 - 3, 0xC0D8402F, 1.5);
+                }
+            }
+        }
+        // 援军落点
+        for (int i = 0; i < b.waves.Count; i = i + 1) {
+            Wave w = b.waves[i];
+            if (!w.marked || w.done) { continue; }
+            double cx = Art.TileX(w.mx, w.my); double cy = Art.TileY(w.mx, w.my);
+            G.IsoOutline(cx, cy, Art.TW / 2 - 4, Art.TH / 2 - 2, 0xFFD9AE55, 2);
+            G.TextC(cx, cy, "援", 0xFFB08A2E, 16, true);
+        }
+        // 招式落点
+        if (cs != null) {
+            for (int i = 0; i < cs.Count; i = i + 1) {
+                Choice c = cs[i];
+                double ax = Art.TileX(c.ax, c.ay); double ay = Art.TileY(c.ax, c.ay);
+                if (i == ci) {
+                    for (int k = 0; k < c.tiles.Count; k = k + 1) {
+                        int t = c.tiles[k];
+                        G.IsoDiamond(Art.TileX(t % Battle.N, t / Battle.N), Art.TileY(t % Battle.N, t / Battle.N), Art.TW / 2 - 3, Art.TH / 2 - 1.5, 0xA0F0B040);
+                    }
+                }
+                G.IsoOutline(ax, ay, Art.TW / 2 - 5, Art.TH / 2 - 2.5, i == ci ? 0xFFFFF0A0 : 0xC0E0A030, 2);
+            }
+        }
+        if (hover >= 0) { G.IsoOutline(Art.TileX(hover % Battle.N, hover / Battle.N), Art.TileY(hover % Battle.N, hover / Battle.N), Art.TW / 2, Art.TH / 2, 0xA0FFFFFF, 1.5); }
+
+        // 3. 深度排序：道具与人物
+        List<DrawItem> items = new List<DrawItem>();
+        for (int y = 0; y < Battle.N; y = y + 1) {
+            for (int x = 0; x < Battle.N; x = x + 1) {
+                int t = b.T(x, y);
+                if (t == Battle.TRock || t == Battle.TBamboo) {
+                    DrawItem d = new DrawItem(); d.kind = 0; d.x = x; d.y = y; d.depth = x + y + (t == Battle.TBamboo ? 0.3 : 0);
+                    items.Add(d);
+                }
+            }
+        }
+        for (int i = 0; i < b.units.Count; i = i + 1) {
+            Unit u = b.units[i];
+            Spr s = this.SprOf(u.uid);
+            if (s.alpha <= 0.01) { continue; }
+            DrawItem d = new DrawItem(); d.kind = 1; d.spr = s; d.depth = s.x + s.y + 0.1;
+            items.Add(d);
+        }
+        for (int i = 1; i < items.Count; i = i + 1) {
+            DrawItem cur = items[i];
+            int j = i - 1;
+            while (j >= 0 && items[j].depth > cur.depth) { items[j + 1] = items[j]; j = j - 1; }
+            items[j + 1] = cur;
+        }
+        for (int i = 0; i < items.Count; i = i + 1) {
+            DrawItem d = items[i];
+            if (d.kind == 0) { Art.Prop(b, d.x, d.y, this.time); continue; }
+            Unit u = b.ByUid(d.spr.uid);
+            if (u == null) { continue; }
+            double fx = this.SX(d.spr); double fy = this.SY(d.spr);
+            if (d.spr.lunge > 0) {
+                double l = Math.Sin(d.spr.lunge * Math.PI) * 10;
+                int dir = d.spr.lungeDir;
+                fx = fx + (Dir.Dx(dir) - Dir.Dy(dir)) * l * 0.7;
+                fy = fy + (Dir.Dx(dir) + Dir.Dy(dir)) * l * 0.35;
+            }
+            double alpha = d.spr.alpha;
+            if (u.hero && u.acted && b.phase == Battle.PPlayer) { alpha = alpha * 0.7; }
+            Art.Figure(u, fx, fy, this.time, d.spr.flash, alpha, u.uid == this.selUid);
+            if (u.stunned) { G.TextC(fx, fy - 84, "晕", 0xFFFFE060, 16, true); }
+        }
+        // 4. 数值层
+        for (int i = 0; i < b.units.Count; i = i + 1) {
+            Unit u = b.units[i];
+            if (!u.alive) { continue; }
+            Spr s = this.SprOf(u.uid);
+            Art.Bars(u, this.SX(s), this.SY(s), 1);
+        }
+        for (int i = 0; i < b.units.Count; i = i + 1) {
+            Unit e = b.units[i];
+            if (!e.alive || e.hero || !e.hasIntent) { continue; }
+            Choice ic = b.IntentChoice(e);
+            int dmg = b.EnemyDamage(e, e.iSkill);
+            SkillDef sk = Defs.Skill(e.iSkill);
+            if (sk.lockOn) {
+                Unit tg = b.ByUid(e.iTarget);
+                if (tg != null && tg.alive) {
+                    Spr ts = this.SprOf(tg.uid); Spr es = this.SprOf(e.uid);
+                    bool inRange = ic.tiles.Count > 0;
+                    G.Line(this.SX(es), this.SY(es) - 40, this.SX(ts), this.SY(ts) - 30, inRange ? 0xA0D8402F : 0x50808080, 1.5);
+                    G.Ring(this.SX(ts), this.SY(ts) - 30, 12, inRange ? 0xFFD8402F : 0x80808080, 2);
+                }
+            }
+            for (int k = 0; k < ic.tiles.Count; k = k + 1) {
+                int t = ic.tiles[k];
+                if (dmg > 0) { G.TextShadowC(Art.TileX(t % Battle.N, t / Battle.N), Art.TileY(t % Battle.N, t / Battle.N) + 2, S.I(dmg), 0xFFFFE8E0, 15, 0xC0600000, 1.5); }
+            }
+            if (sk.pat == Pat.Summon || sk.pat == Pat.Self) {
+                Spr es = this.SprOf(e.uid);
+                G.TextShadowC(this.SX(es), this.SY(es) - 96, sk.name, 0xFFFFD060, 15, 0xC0000000, 1.5);
+            }
+        }
+        // 5. 出招预览
+        string pvLine = null;
+        if (cs != null && ci >= 0 && sel != null) {
+            int key = sel.uid * 100000 + this.selSkill * 100 + ci;
+            if (key != this.pvKey) {
+                this.pvKey = key;
+                this.pv = b.Clone();
+                Unit pu = this.pv.ByUid(sel.uid);
+                if (pu != null) {
+                    List<Choice> pcs = this.pv.Choices(pu, this.selSkill);
+                    if (ci < pcs.Count) { this.pv.HeroAct(pu, this.selSkill, pcs[ci]); }
+                }
+            }
+            if (this.pv != null) {
+                for (int i = 0; i < b.units.Count; i = i + 1) {
+                    Unit u = b.units[i];
+                    if (!u.alive) { continue; }
+                    Unit p = this.pv.ByUid(u.uid);
+                    if (p == null) { continue; }
+                    Spr s = this.SprOf(u.uid);
+                    double ux = this.SX(s); double uy = this.SY(s);
+                    if (p.x != u.x || p.y != u.y) {
+                        double px = Art.TileX(p.x, p.y); double py = Art.TileY(p.x, p.y);
+                        G.Line(ux, uy, px, py, 0xE0FFF0A0, 3);
+                        G.Ring(px, py, 10, 0xE0FFF0A0, 2);
+                    }
+                    int lost = (u.hp - p.hp);
+                    if (!p.alive) { G.TextShadowC(ux, uy - 92, "击杀", 0xFFFF6040, 18, 0xFF000000, 1.5); }
+                    else if (lost > 0) { G.TextShadowC(ux, uy - 92, "-" + S.I(lost), 0xFFFF8060, 18, 0xFF000000, 1.5); }
+                    else if (u.guard > p.guard) { G.TextShadowC(ux, uy - 92, "破架 " + S.I(u.guard - p.guard), 0xFF80B0FF, 15, 0xFF000000, 1.5); }
+                }
+                int ed; int hk;
+                int hd = this.pv.PredictHeroDamage(out ed, out hk);
+                pvLine = "出招后若收招：我方受伤 " + S.I(hd) + (ed > 0 ? "，敌方误伤 " + S.I(ed) : "");
+            }
+        }
+
+        // 6. 界面
+        this.DrawBattleTop(pvLine);
+        this.DrawIntel(hoverUnit);
+        this.DrawUnitPanel(sel, hoverUnit);
+        this.DrawPartyBar();
+        if (this.clicked && b.phase == Battle.PPlayer) {
+            if (this.rclicked) { }
+            this.BoardClick(hover);
+        }
+        if (this.rclicked) {
+            if (this.selSkill >= 0) { this.selSkill = -1; } else { this.selUid = -1; }
+        }
+        if (this.bannerT > 0 && this.banner != null) {
+            double a = Math.Min(1, this.bannerT * 2);
+            G.Rect(250, 84, 750, 50, G.A(0xB0000000, a));
+            G.TextShadowC(625, 109, this.banner, G.A(0xFFFFE8C0, a), 30, G.A(0xFF000000, a), 2);
+        }
+    }
+
+    void DrawBattleTop(string pvLine) {
+        Battle b = this.battle;
+        G.Rect(-G.ox, -G.oy, G.stageW, 52 + G.oy, 0xD0201C1A);
+        MapNode n = this.run.Node();
+        string loc = "第一章 黑风岭 · 第 " + S.I(this.run.Layer() + 1) + " 站 · " + MapNode.TypeLong(this.battleType < 0 ? MapNode.Fight : this.battleType);
+        G.TextL(16, 26, loc, 0xFFE8D8B8, 17, true);
+        string ph = b.phase == Battle.PPlayer ? "我方出招" : (b.phase == Battle.PEnemy ? "敌方出招" : "");
+        G.TextC(640, 26, "第 " + S.I(b.round) + " 回合 · " + ph, 0xFFFFE8C0, 20, true);
+        int ed; int hk;
+        int hd = b.PredictHeroDamage(out ed, out hk);
+        string line = pvLine != null ? pvLine : ("若此时收招：我方受伤 " + S.I(hd) + (hk > 0 ? "，将有 " + S.I(hk) + " 人倒下！" : ""));
+        int col = hd == 0 ? 0xFF8AD0A0 : (hk > 0 ? 0xFFFF6050 : 0xFFFFB080);
+        G.TextR(1264, 26, line, col, 16, true);
+        if (b.Fatigue() > 0) { G.TextC(640, 64, "久战力竭：每回合开始全队 −" + S.I(b.Fatigue()) + " 气血", 0xFFC0281E, 15, true); }
+        else if (b.round >= Battle.StallRound - 2) { G.TextC(640, 64, "第 " + S.I(Battle.StallRound) + " 回合起久战力竭", 0xFF8A5A3A, 14, true); }
+    }
+
+    string IntentText(Unit e) {
+        Battle b = this.battle;
+        if (e.stunned) { return "眩晕，本回合不出招"; }
+        if (!e.hasIntent) { return "蓄势"; }
+        SkillDef s = Defs.Skill(e.iSkill);
+        string r = s.name;
+        int d = b.EnemyDamage(e, e.iSkill);
+        if (d > 0) { r = r + " " + S.I(d) + " 伤"; }
+        if (s.push > 0) { r = r + " 击退"; }
+        if (s.poison > 0) { r = r + " 毒" + S.I(s.poison); }
+        if (s.drainQi > 0) { r = r + " 吸内力"; }
+        if (s.lockOn) {
+            Unit t = b.ByUid(e.iTarget);
+            if (t != null) { r = r + " → " + t.Name(); }
+        }
+        return r;
+    }
+
+    void DrawIntel(Unit hoverUnit) {
+        Battle b = this.battle;
+        Art.DarkPanel(10, 84, 232, 500);
+        G.TextL(24, 104, "敌情", 0xFFD9AE55, 18, true);
+        double y = 124;
+        for (int i = 0; i < b.units.Count; i = i + 1) {
+            Unit e = b.units[i];
+            if (!e.alive || e.hero) { continue; }
+            if (y > 490) { break; }
+            bool hov = this.Hit(14, y, 224, 44) || hoverUnit == e;
+            if (hov) { G.RRect(14, y, 224, 44, 4, 0x40FFFFFF); }
+            G.TextL(22, y + 13, e.Name(), e.tier >= 2 ? 0xFFFF8070 : 0xFFF0E0C8, 15, true);
+            G.TextR(232, y + 13, S.I(e.hp) + "/" + S.I(e.maxHp) + (e.guard > 0 ? " 架" + S.I(e.guard) : ""), 0xFFD0C0A8, 13, false);
+            G.TextL(22, y + 32, this.IntentText(e), 0xFFFF9080, 13, false);
+            if (hov) { this.actingUid = b.phase == Battle.PPlayer ? e.uid : this.actingUid; }
+            y = y + 48;
+        }
+        // 援军
+        for (int i = 0; i < b.waves.Count; i = i + 1) {
+            Wave w = b.waves[i];
+            if (w.marked && !w.done && y < 510) {
+                G.TextL(22, y + 12, "援军：" + Defs.Enemy(w.kind).name + "（站上落点可截住）", 0xFFD9AE55, 13, false);
+                y = y + 26;
+            }
+        }
+        // 心法
+        G.TextL(24, 540, "心法 " + S.I(this.run.manuals.Count) + "/" + S.I(RunState.MaxManuals), 0xFFB0A090, 13, true);
+        for (int i = 0; i < this.run.manuals.Count; i = i + 1) {
+            double mx0 = 24 + (i % 6) * 36;
+            Art.Seal(mx0 + 14, 566, 28, Txt.First(Defs.ManualName(this.run.manuals[i])), 1);
+            if (this.Hit(mx0, 552, 28, 28)) { this.Tip(mx0, 540, Defs.ManualName(this.run.manuals[i]), Defs.ManualDesc(this.run.manuals[i])); }
+        }
+    }
+
+    void Tip(double x, double y, string title, string body) {
+        double w = 260;
+        double h = 30 + Math.Ceiling(G.Measure(body, 13) / (w - 20)) * 18 + 6;
+        double ty = y - h;
+        if (ty < 4) { ty = 4; }
+        if (x + w > 1276) { x = 1276 - w; }
+        Art.DarkPanel(x, ty, w, h);
+        G.TextL(x + 10, ty + 16, title, 0xFFFFE0A0, 15, true);
+        G.TextWrap(x + 10, ty + 30, w - 20, body, 0xFFE8D8C0, 13, 18);
+    }
+
+    void DrawUnitPanel(Unit sel, Unit hoverUnit) {
+        Battle b = this.battle;
+        double x = PanelRX; double y = 84; double w = 268;
+        Art.Panel(x, y, w, 470);
+        Unit show = hoverUnit != null && !hoverUnit.hero ? hoverUnit : sel;
+        if (show == null) {
+            G.TextC(x + w / 2, y + 60, "点选一名侠客", Art.Ink2, 16, true);
+            return;
+        }
+        if (!show.hero) {
+            EnemyDef d = Defs.Enemy(show.kind);
+            G.TextL(x + 16, y + 26, d.name, Art.Red, 22, true);
+            G.TextR(x + w - 16, y + 26, show.boss ? "首领" : (d.tier == 2 ? "精英" : "敌"), Art.Ink2, 14, true);
+            G.TextL(x + 16, y + 56, "气血 " + S.I(show.hp) + "/" + S.I(show.maxHp) + "   移动 " + S.I(b.MoveOf(show)) + (show.guard > 0 ? "   架势 " + S.I(show.guard) : ""), Art.Ink, 14, false);
+            G.TextWrap(x + 16, y + 76, w - 32, d.blurb, Art.Ink2, 13, 18);
+            G.TextL(x + 16, y + 130, "下一招：", Art.Ink, 14, true);
+            G.TextWrap(x + 16, y + 142, w - 32, this.IntentText(show), Art.Red, 14, 20);
+            if (show.hasIntent) { G.TextWrap(x + 16, y + 168, w - 32, Defs.Skill(show.iSkill).desc, Art.Ink2, 13, 18); }
+            double yy = y + 220;
+            G.TextL(x + 16, yy, "招式循环：", Art.Ink, 13, true);
+            for (int i = 0; i < show.skills.Count; i = i + 1) {
+                G.TextL(x + 16, yy + 22 + i * 20, "· " + Defs.Skill(show.skills[i]).name + "：" + Defs.SkillLine(show.skills[i]), Art.Ink2, 12, false);
+            }
+            return;
+        }
+        HeroDef hd = Defs.Hero(show.kind);
+        G.TextL(x + 16, y + 26, hd.name, hd.color, 22, true);
+        G.TextR(x + w - 16, y + 26, hd.role, Art.Ink2, 14, true);
+        G.TextL(x + 16, y + 54, "气血 " + S.I(show.hp) + "/" + S.I(show.maxHp) + "  移动 " + S.I(b.MoveOf(show)) + "  内力 " + S.I(show.qi) + "/" + S.I(show.qiMax), Art.Ink, 13, false);
+        string wp = show.weapon >= 0 ? Defs.WeaponName(show.weapon) + "：" + Defs.WeaponDesc(show.weapon) : "兵器：无";
+        G.TextWrap(x + 16, y + 66, w - 32, wp + (show.atkBonus > 0 ? "；修炼 +" + S.I(show.atkBonus) + " 伤" : ""), Art.Ink2, 12, 16);
+        string st = show.acted ? "已出招" : (show.moved ? "已移动，可出招" : "可移动、可出招");
+        G.TextL(x + 16, y + 112, st, show.acted ? Art.Ink2 : Art.Jade, 13, true);
+        // 招式
+        double by = y + 126;
+        List<int> list = new List<int>();
+        for (int i = 0; i < show.skills.Count; i = i + 1) { list.Add(show.skills[i]); }
+        list.Add(Defs.SkGuard);
+        for (int i = 0; i < list.Count; i = i + 1) {
+            int sk = list[i];
+            SkillDef s = Defs.Skill(sk);
+            bool can = show == sel && b.CanUse(show, sk);
+            bool on = this.selSkill == sk && show == sel;
+            bool hov = this.Hit(x + 10, by, w - 20, 62);
+            int bg = on ? 0xFFE0B050 : (hov && can ? 0xFFF8E8C0 : 0xFFEADCC0);
+            G.RRect(x + 10, by, w - 20, 62, 6, can ? bg : 0xFFD8D0C0);
+            G.RStroke(x + 10, by, w - 20, 62, 6, on ? Art.Red : 0x608A6A3A, on ? 2 : 1);
+            string key = sk == Defs.SkGuard ? "G" : S.I(i + 1);
+            G.TextL(x + 20, by + 16, "[" + key + "] " + s.name, can ? Art.Ink : 0xFF8A8078, 15, true);
+            for (int q = 0; q < s.cost; q = q + 1) { G.Circle(x + w - 26 - q * 12, by + 15, 4, show.qi > q ? Art.Gold : 0xFF8A8078); }
+            G.TextWrap(x + 20, by + 28, w - 44, Defs.SkillLine(sk), can ? Art.Ink2 : 0xFF9A9088, 12, 15);
+            if (hov && this.clicked && show == sel) {
+                this.clicked = false;
+                this.ToggleSkill(sk);
+            }
+            by = by + 66;
+        }
+    }
+
+    void DrawPartyBar() {
+        Battle b = this.battle;
+        double x = 12;
+        for (int i = 0; i < b.units.Count; i = i + 1) {
+            Unit u = b.units[i];
+            if (!u.hero) { continue; }
+            HeroDef d = Defs.Hero(u.kind);
+            bool hov = this.Hit(x, 612, 226, 96);
+            bool sel = u.uid == this.selUid;
+            G.Shadow(x, 616, 226, 96, 6, 10, 0x60000000);
+            G.RGrad(x, 612, 226, 96, 6, sel ? 0xFFFFF4DA : 0xFFF0E6D0, sel ? 0xFFE8D0A0 : 0xFFDCCCAC);
+            G.RStroke(x, 612, 226, 96, 6, sel ? Art.Red : 0xFF8A6A3A, sel ? 2.5 : 1);
+            G.Circle(x + 34, 650, 24, u.alive ? d.color : 0xFF6A6460);
+            G.TextC(x + 34, 650, Txt.First(d.name), 0xFFFFF6E0, 22, true);
+            G.TextL(x + 66, 632, d.name + " · " + d.role, Art.Ink, 15, true);
+            if (!u.alive) {
+                G.TextL(x + 66, 660, "倒地", Art.Red, 18, true);
+            } else {
+                double f = (double)u.hp / Math.Max(1, u.maxHp);
+                G.RRect(x + 66, 648, 146, 10, 3, 0x40000000);
+                G.RRect(x + 66, 648, 146 * f, 10, 3, 0xFF4FA36A);
+                G.TextL(x + 66, 672, S.I(u.hp) + "/" + S.I(u.maxHp), Art.Ink, 13, true);
+                for (int q = 0; q < u.qiMax; q = q + 1) { G.Circle(x + 140 + q * 14, 672, 5, q < u.qi ? Art.Gold : 0x40000000); }
+                string st = u.acted ? "已出招" : (u.moved ? "已移动" : "待命");
+                G.TextL(x + 66, 694, st + (u.guard > 0 ? "  架势 " + S.I(u.guard) : ""), u.acted ? Art.Ink2 : Art.Jade, 12, true);
+            }
+            if (hov && this.clicked && u.alive) { this.clicked = false; this.selUid = u.uid; this.selSkill = -1; Sound.Tick(); }
+            x = x + 234;
+        }
+        bool pl = b.phase == Battle.PPlayer;
+        if (this.Btn(1024, 630, 240, 64, "收招 · 结束回合", Art.Red, pl, 20)) { this.EndTurn(); }
+        if (this.Btn(1024, 568, 116, 44, "撤销移动", 0xFF6A5A4A, pl && this.undo != null, 14)) { this.Undo(); }
+        if (this.Btn(1148, 568, 116, 44, "下一位", 0xFF6A5A4A, pl, 14)) { this.NextHero(); }
+    }
+}

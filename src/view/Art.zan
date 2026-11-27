@@ -1,0 +1,334 @@
+using System;
+using System.Collections.Generic;
+
+namespace Wx;
+
+// 全部程序化美术：水墨背景、棋盘、人物剪影、面板、按钮、图标。
+public class Art {
+    public const int Paper = 0xFFF3EAD6;
+    public const int Paper2 = 0xFFE4D6B8;
+    public const int Ink = 0xFF1E1B1A;
+    public const int Ink2 = 0xFF4A4440;
+    public const int Red = 0xFFB8322A;
+    public const int Gold = 0xFFD9AE55;
+    public const int Jade = 0xFF3E9C7A;
+    public const int Blue = 0xFF3D78B8;
+    public const int Danger = 0xFFD8402F;
+
+    public const double TW = 76;
+    public const double TH = 38;
+    public static double BX = 560;   // 棋盘顶点
+    public static double BY = 168;
+
+    public static double TileX(double x, double y) { return BX + (x - y) * TW / 2; }
+    public static double TileY(double x, double y) { return BY + (x + y + 1) * TH / 2; }
+    // 鼠标 → 格子（不在棋盘返回 -1）
+    public static int PickTile(double mx, double my) {
+        double a = (mx - BX) / (TW / 2);
+        double b = (my - BY) / (TH / 2) - 1;
+        int x = (int)Math.Floor((a + b) / 2 + 0.5);
+        int y = (int)Math.Floor((b - a) / 2 + 0.5);
+        if (x < 0 || y < 0 || x >= Battle.N || y >= Battle.N) { return -1; }
+        return y * Battle.N + x;
+    }
+
+    // ---- 背景：宣纸 + 远山 + 墨点 ----
+    public static void Background(double t, int tone) {
+        int top = tone == 1 ? 0xFFE9DCC0 : 0xFFF1E7D2;
+        int bot = tone == 1 ? 0xFFCBB892 : 0xFFDCCBA8;
+        G.VGrad(-G.ox, -G.oy, G.stageW, G.stageH, top, bot);
+        G.Glow(980, 150, 120, 0xFFE8A060, 90);
+        G.Circle(980, 150, 46, 0xFFD9653B);
+        Art.Mountains(t, 360, 70, 0x30484450, 0.006, 1.3);
+        Art.Mountains(t, 430, 60, 0x40373238, 0.011, 2.1);
+        Art.Mountains(t, 520, 50, tone == 1 ? 0x38282428 : 0x50282428, 0.017, 3.7);
+    }
+    static void Mountains(double t, double baseY, double amp, int col, double freq, double seed) {
+        double step = 4;
+        double drift = t * 4 * seed;
+        for (double x = -G.ox; x < G.stageW - G.ox; x = x + step) {
+            double u = (x + drift) * freq;
+            double h = Math.Sin(u + seed) * 0.55 + Math.Sin(u * 2.3 + seed * 3) * 0.3 + Math.Sin(u * 5.1 + seed) * 0.15;
+            double y = baseY - amp * (0.6 + h);
+            G.Rect(x, y, step, G.stageH, col);
+        }
+    }
+
+    // 卷轴面板
+    public static void Panel(double x, double y, double w, double h) {
+        G.Shadow(x, y + 4, w, h, 6, 16, 0x60000000);
+        G.RGrad(x, y, w, h, 6, 0xFFF7F0DE, 0xFFE8DCC0);
+        G.RStroke(x, y, w, h, 6, 0xFF8A6A3A, 2);
+        G.RStroke(x + 5, y + 5, w - 10, h - 10, 4, 0x408A6A3A, 1);
+    }
+    public static void DarkPanel(double x, double y, double w, double h) {
+        G.Shadow(x, y + 4, w, h, 8, 16, 0x80000000);
+        G.RGrad(x, y, w, h, 8, 0xF02A2624, 0xF01A1716);
+        G.RStroke(x, y, w, h, 8, 0xFF8A6A3A, 1.5);
+    }
+
+    public static void Button(double x, double y, double w, double h, string label, int col, bool enabled, bool hover, double fontSize) {
+        int top = enabled ? col : 0xFF8A8078;
+        if (hover && enabled) { top = G.Lerp(top, 0xFFFFFFFF, 0.15); }
+        int bot = G.Lerp(top, 0xFF000000, 0.3);
+        G.Shadow(x, y + 3, w, h, 6, 8, 0x60000000);
+        G.RGrad(x, y - (hover && enabled ? 2 : 0), w, h, 6, top, bot);
+        G.RStroke(x + 2, y + 2 - (hover && enabled ? 2 : 0), w - 4, h - 4, 4, 0x40FFFFFF, 1);
+        G.TextC(x + w / 2, y + h / 2 - (hover && enabled ? 2 : 0), label, enabled ? 0xFFFFF6E0 : 0xFFD8D0C8, fontSize, true);
+    }
+
+    public static void Seal(double cx, double cy, double size, string text, double alpha) {
+        int red = G.A(0xFFC0281E, alpha);
+        G.RRect(cx - size / 2, cy - size / 2, size, size, size * 0.1, red);
+        G.RStroke(cx - size / 2 + size * 0.08, cy - size / 2 + size * 0.08, size * 0.84, size * 0.84, size * 0.06, G.A(0xFFFFE9D6, alpha), size * 0.04);
+        List<string> ch = Txt.Chars(text);
+        if (ch.Count == 2) {
+            G.TextC(cx, cy - size * 0.2, ch[0], G.A(0xFFFFEFE0, alpha), size * 0.36, true);
+            G.TextC(cx, cy + size * 0.2, ch[1], G.A(0xFFFFEFE0, alpha), size * 0.36, true);
+        } else {
+            G.TextC(cx, cy, text, G.A(0xFFFFEFE0, alpha), size * 0.5, true);
+        }
+    }
+
+    // ---- 棋盘 ----
+    public static int TileColor(int terrain, int x, int y) {
+        int v = ((x * 7 + y * 13) % 5);
+        if (terrain == Battle.TBamboo) { return G.Lerp(0xFF7C8E5A, 0xFF6E8250, v / 5.0); }
+        if (terrain == Battle.TCliff) { return 0xFF2A2626; }
+        int a = (x + y) % 2 == 0 ? 0xFFC9B48A : 0xFFBFA97E;
+        return G.Lerp(a, 0xFFB09A70, v / 10.0);
+    }
+
+    public static void Tile(Battle b, int x, int y) {
+        double cx = Art.TileX(x, y); double cy = Art.TileY(x, y);
+        int t = b.T(x, y);
+        double hw = TW / 2; double hh = TH / 2;
+        if (t == Battle.TCliff) {
+            G.IsoDiamond(cx, cy, hw, hh, 0xFF141212);
+            G.IsoDiamond(cx, cy + 3, hw * 0.75, hh * 0.75, 0xFF000000);
+            G.IsoOutline(cx, cy, hw, hh, 0x60FFFFFF, 1);
+            return;
+        }
+        if (y == Battle.N - 1) { G.IsoSideL(cx, cy, hw, hh, 14, 0xFF7A6448); }
+        if (x == Battle.N - 1) { G.IsoSideR(cx, cy, hw, hh, 14, 0xFF5E4A34); }
+        G.IsoDiamond(cx, cy, hw, hh, Art.TileColor(t, x, y));
+        G.IsoOutline(cx, cy, hw - 1, hh - 0.5, 0x30000000, 1);
+        // 石板纹
+        if (t == Battle.TFloor && (x * 3 + y * 5) % 4 == 0) {
+            G.Line(cx - 10, cy + 2, cx + 6, cy - 4, 0x25000000, 1);
+        }
+    }
+
+    // 竹林与山石作为立体物，和人物一起按深度排序
+    public static void Prop(Battle b, int x, int y, double t) {
+        double cx = Art.TileX(x, y); double cy = Art.TileY(x, y);
+        int ter = b.T(x, y);
+        if (ter == Battle.TRock) {
+            double hw = TW / 2 * 0.86; double hh = TH / 2 * 0.86; double h = 26;
+            G.IsoSideL(cx, cy - h, hw, hh, h, 0xFF5D5852);
+            G.IsoSideR(cx, cy - h, hw, hh, h, 0xFF46423D);
+            G.IsoDiamond(cx, cy - h, hw, hh, 0xFF8A847A);
+            G.Line(cx - 12, cy - h - 2, cx + 4, cy - h + 5, 0x40000000, 1.5);
+            G.Circle(cx + 10, cy - h - 4, 4, 0xFF6E7D50);
+        } else if (ter == Battle.TBamboo) {
+            for (int i = 0; i < 4; i = i + 1) {
+                double ox = -18 + i * 12 + ((x + i) % 2) * 4;
+                double oy = (i % 2) * 6 - 2;
+                double sway = Math.Sin(t * 1.3 + x + i) * 2;
+                double hgt = 46 + ((x * 3 + y + i) % 3) * 8;
+                G.Line(cx + ox, cy + oy, cx + ox + sway, cy + oy - hgt, 0xFF4E6B34, 3);
+                for (int k = 1; k < 4; k = k + 1) {
+                    double ky = cy + oy - hgt * k / 4.0;
+                    G.Line(cx + ox - 2 + sway * k / 4.0, ky, cx + ox + 2 + sway * k / 4.0, ky, 0xFF2F4520, 1);
+                }
+                G.Line(cx + ox + sway, cy + oy - hgt, cx + ox + sway + 9, cy + oy - hgt + 4, 0xFF5F8A3E, 2);
+            }
+        }
+    }
+
+    // ---- 人物 ----
+    // 脚底 (fx, fy)，flash 受击白闪 0..1
+    public static void Figure(Unit u, double fx, double fy, double t, double flash, double alpha, bool selected) {
+        bool hero = u.hero;
+        double s = u.boss ? 1.35 : (u.tier == 2 ? 1.15 : 1.0);
+        int robe; int accent; int art;
+        if (hero) {
+            HeroDef d = Defs.Hero(u.kind);
+            robe = d.color; accent = 0xFFF0E6D0; art = d.weaponArt;
+        } else {
+            EnemyDef d = Defs.Enemy(u.kind);
+            art = 100 + d.art;
+            robe = d.tier == 3 ? 0xFF2A1A1A : (d.tier == 2 ? 0xFF4A2228 : 0xFF4A4038);
+            accent = d.tier >= 2 ? 0xFFC0281E : 0xFF9A3A2A;
+            if (d.art == 8) { robe = 0xFF3A3450; }
+            if (d.art == 13) { robe = 0xFF3E4A2A; accent = 0xFF7AC050; }
+        }
+        if (flash > 0) { robe = G.Lerp(robe, 0xFFFFFFFF, flash); }
+        robe = G.A(robe, alpha);
+        accent = G.A(accent, alpha);
+        int skin = G.A(0xFFE6C49A, alpha);
+        int ink = G.A(Ink, alpha);
+        double bob = Math.Sin(t * 2.2 + u.uid) * 1.2;
+        int side = (u.facing == 0 || u.facing == 1) ? 1 : -1;
+        G.Ellipse(fx, fy, 20 * s, 7 * s, G.A(0x50000000, alpha));
+        if (selected) { G.Ring(fx, fy, 22 * s, 0xFFFFE08A, 2); }
+        if (art == 105) { Art.Wolf(fx, fy, s, robe, ink, side, bob); return; }
+        double top = fy - 56 * s + bob;
+        // 下摆
+        G.Trap(fx, fy - 30 * s + bob, 15 * s, fy - 1, 28 * s, robe);
+        G.Trap(fx, fy - 4, 28 * s, fy - 1, 28 * s, G.A(0x40000000, alpha));
+        // 上身
+        G.Trap(fx, top + 12 * s, 14 * s, fy - 28 * s + bob, 18 * s, robe);
+        G.Rect(fx - 9 * s, fy - 31 * s + bob, 18 * s, 4 * s, accent);
+        // 头
+        double hy = top + 4 * s;
+        G.Circle(fx, hy, 8 * s, skin);
+        if (hero) {
+            G.Arc(fx, hy, 0, 8.5 * s, 180, 360, ink);
+            G.Circle(fx, hy - 9 * s, 3.5 * s, ink);   // 发髻
+            G.Line(fx - 7 * s, hy - 3 * s, fx + 7 * s, hy - 3 * s, accent, 2);   // 发带
+        } else {
+            // 斗笠或蒙面
+            if (u.tier >= 2 || art == 107) { G.Rect(fx - 8 * s, hy, 16 * s, 5 * s, ink); }
+            G.Trap(fx, hy - 13 * s, 4 * s, hy - 4 * s, 30 * s, G.A(0xFF6A5232, alpha));
+            G.Line(fx - 15 * s, hy - 4 * s, fx + 15 * s, hy - 4 * s, ink, 1.5);
+        }
+        // 眼
+        G.Rect(fx + side * 2 * s - 1, hy - 1, 2, 2, ink);
+        Art.Weapon(art, fx, fy, s, side, bob, ink, accent, alpha);
+        if (u.boss) {
+            G.Trap(fx, hy - 22 * s, 0, hy - 10 * s, 12 * s, G.A(0xFFC0281E, alpha));
+        }
+    }
+
+    static void Wolf(double fx, double fy, double s, int body, int ink, int side, double bob) {
+        double by = fy - 14 * s + bob * 0.5;
+        G.Line(fx - 10 * s, by, fx - 12 * s, fy - 2, ink, 3);
+        G.Line(fx + 10 * s, by, fx + 12 * s, fy - 2, ink, 3);
+        G.Ellipse(fx, by, 17 * s, 8 * s, body);
+        double hx = fx + side * 15 * s;
+        G.Circle(hx, by - 7 * s, 7 * s, body);
+        G.Trap(hx - 3 * s, by - 18 * s, 0, by - 11 * s, 5 * s, body);
+        G.Trap(hx + 3 * s, by - 18 * s, 0, by - 11 * s, 5 * s, body);
+        G.Rect(hx + side * 3 * s, by - 9 * s, 2, 2, 0xFFFFD040);
+        G.Line(fx - side * 16 * s, by - 2, fx - side * 24 * s, by - 8 * s, body, 3);
+    }
+
+    static void Weapon(int art, double fx, double fy, double s, int side, double bob, int ink, int accent, double alpha) {
+        double hx = fx + side * 12 * s; double hy = fy - 30 * s + bob;
+        int steel = G.A(0xFFD8DCE0, alpha);
+        int wood = G.A(0xFF7A5230, alpha);
+        if (art == 0 || art == 100) {          // 剑 / 山贼的刀
+            G.Line(hx, hy, hx + side * 14 * s, hy - 24 * s, steel, 2.5);
+            G.Line(hx - 3 * s, hy + 1, hx + 4 * s, hy - 3 * s, ink, 2);
+        } else if (art == 1 || art == 103) {   // 枪
+            G.Line(hx, fy - 2, hx, fy - 76 * s, wood, 2.5);
+            G.Trap(hx, fy - 86 * s, 0, fy - 74 * s, 6 * s, steel);
+            G.Circle(hx, fy - 72 * s, 2.5 * s, G.A(0xFFC0281E, alpha));
+        } else if (art == 2 || art == 102) {   // 暗器/弓
+            if (art == 102) {
+                G.Arc(hx, hy - 6 * s, 14 * s, 16 * s, side > 0 ? 270 : 90, side > 0 ? 450 : 270, wood);
+                G.Line(hx, hy - 22 * s, hx, hy + 10 * s, G.A(0xFFE0E0E0, alpha), 1);
+            } else {
+                G.Circle(hx, hy - 2, 3 * s, steel);
+                G.Line(hx, hy - 2, hx + side * 8 * s, hy - 10 * s, steel, 1);
+            }
+        } else if (art == 3) {                 // 拳
+            G.Circle(hx, hy - 2, 5 * s, G.A(0xFF8A5A30, alpha));
+            G.Circle(fx - side * 11 * s, hy, 5 * s, G.A(0xFF8A5A30, alpha));
+        } else if (art == 4 || art == 101 || art == 111) {   // 刀
+            G.Line(hx, hy, hx + side * 18 * s, hy - 18 * s, steel, 4);
+            G.Line(hx, hy, hx - side * 3 * s, hy + 3 * s, ink, 3);
+            if (art == 111) { G.Line(fx - side * 12 * s, hy, fx - side * 28 * s, hy - 16 * s, steel, 4); }
+        } else if (art == 5) {                 // 棍
+            G.Line(hx - side * 20 * s, fy - 4, hx + side * 10 * s, fy - 70 * s, wood, 3);
+        } else if (art == 6) {                 // 医者：药箱
+            G.RRect(fx - side * 18 * s, hy - 2, 10 * s, 12 * s, 2, G.A(0xFF8A6A3A, alpha));
+            G.Rect(fx - side * 14 * s, hy + 1, 2, 6 * s, G.A(0xFFC0281E, alpha));
+        } else if (art == 7) {                 // 毒镖
+            G.Line(hx, hy, hx + side * 10 * s, hy - 8 * s, G.A(0xFF7AC050, alpha), 2);
+        } else if (art == 8) {                 // 琴
+            G.RRect(fx - 16 * s, hy - 2, 32 * s, 7 * s, 2, wood);
+            for (int i = 0; i < 4; i = i + 1) { G.Line(fx - 14 * s, hy + i * 1.5 * s, fx + 14 * s, hy + i * 1.5 * s, G.A(0xFFEADFB0, alpha), 1); }
+        } else if (art == 104) {               // 盾
+            G.RRect(hx - 6 * s, hy - 14 * s, 14 * s, 22 * s, 3, G.A(0xFF6A6A70, alpha));
+            G.Circle(hx + 1, hy - 3 * s, 3 * s, accent);
+        } else if (art == 106) {               // 火药
+            G.Circle(hx, hy - 4 * s, 6 * s, ink);
+            G.Line(hx, hy - 10 * s, hx + 3 * s, hy - 15 * s, G.A(0xFFFFB040, alpha), 2);
+        } else if (art == 107) {               // 匕首
+            G.Line(hx, hy, hx + side * 9 * s, hy + 4 * s, steel, 2);
+        } else if (art == 108) {               // 拂尘
+            G.Line(hx, hy, hx, hy - 20 * s, wood, 2);
+            G.Line(hx, hy - 20 * s, hx + side * 8 * s, hy - 2 * s, G.A(0xFFF0F0F0, alpha), 3);
+        } else if (art == 109) {               // 鼓
+            G.Ellipse(fx, fy - 30 * s, 14 * s, 10 * s, G.A(0xFFA03020, alpha));
+            G.Ellipse(fx, fy - 34 * s, 13 * s, 5 * s, G.A(0xFFE8D8B0, alpha));
+        } else if (art == 110) {               // 力士：狼牙棒
+            G.Line(hx, hy + 6, hx + side * 6 * s, hy - 26 * s, wood, 4);
+            G.Circle(hx + side * 7 * s, hy - 28 * s, 6 * s, ink);
+        } else if (art == 112) {               // 铁塔：铁锤
+            G.Line(hx, hy + 10, hx, hy - 30 * s, wood, 4);
+            G.Rect(hx - 9 * s, hy - 40 * s, 18 * s, 12 * s, G.A(0xFF505058, alpha));
+        } else if (art == 113) {               // 毒娘子：毒囊
+            G.Circle(hx, hy, 5 * s, G.A(0xFF7AC050, alpha));
+        } else if (art == 114) {               // 寨主：开山斧
+            G.Line(hx, fy - 4, hx + side * 4 * s, fy - 66 * s, wood, 4);
+            G.Trap(hx + side * 10 * s, fy - 70 * s, 18 * s, fy - 50 * s, 6 * s, steel);
+        }
+    }
+
+    // 气血条（人物脚下）
+    public static void Bars(Unit u, double fx, double fy, double alpha) {
+        double w = 40; double x = fx - w / 2; double y = fy + 8;
+        G.RRect(x - 1, y - 1, w + 2, 7, 2, G.A(0xC0000000, alpha));
+        double f = (double)u.hp / Math.Max(1, u.maxHp);
+        int col = u.hero ? 0xFF4FC07A : 0xFFD8402F;
+        G.RRect(x, y, w * f, 5, 2, G.A(col, alpha));
+        G.TextC(fx, y + 14, S.I(u.hp), G.A(0xFFFFFFFF, alpha), 11, true);
+        if (u.guard > 0) {
+            G.RRect(fx - 32, y - 2, 16, 14, 3, G.A(Blue, alpha));
+            G.TextC(fx - 24, y + 5, S.I(u.guard), 0xFFFFFFFF, 10, true);
+        }
+        if (u.hero) {
+            for (int i = 0; i < u.qiMax; i = i + 1) {
+                G.Circle(fx + 26 + i * 7, y + 3, 2.8, i < u.qi ? G.A(Gold, alpha) : G.A(0x60000000, alpha));
+            }
+        }
+        if (u.poison > 0) {
+            G.Circle(fx - 26, y + 14, 6, G.A(0xFF6AB040, alpha));
+            G.TextC(fx - 26, y + 14, S.I(u.poison), 0xFF102008, 9, true);
+        }
+    }
+
+    // ---- 图标 ----
+    public static int NodeColor(int t) {
+        if (t == MapNode.Fight) { return 0xFF6A5A4A; }
+        if (t == MapNode.Elite) { return 0xFFA0322A; }
+        if (t == MapNode.Event) { return 0xFF3E7A9C; }
+        if (t == MapNode.Shop) { return 0xFFB08A2E; }
+        if (t == MapNode.Inn) { return 0xFF3E8A5A; }
+        return 0xFF2A1A1A;
+    }
+    public static int ItemColor(int type) {
+        if (type == 0) { return 0xFF3E6A9C; }
+        if (type == 1) { return 0xFF8A5A30; }
+        return 0xFF7A3E8A;
+    }
+
+    // 物件卡（x,y 左上，w×h）
+    public static void ItemCard(Item it, double x, double y, double w, double h, bool hover, bool dim) {
+        double a = dim ? 0.45 : 1.0;
+        G.Shadow(x, y + 4, w, h, 8, 12, G.A(0x70000000, a));
+        G.RGrad(x, y, w, h, 8, G.A(0xFFF8F1E0, a), G.A(0xFFE6D8BA, a));
+        G.RStroke(x, y, w, h, 8, hover ? 0xFFD9AE55 : G.A(0xFF8A6A3A, a), hover ? 3 : 1.5);
+        int col = Art.ItemColor(it.type);
+        G.RRect(x + 10, y + 10, 46, 20, 4, G.A(col, a));
+        G.TextC(x + 33, y + 20, it.TypeName(), 0xFFFFF6E0, 12, true);
+        G.Circle(x + w / 2, y + 74, 28, G.A(G.Lerp(col, 0xFFFFFFFF, 0.75), a));
+        G.Ring(x + w / 2, y + 74, 28, G.A(col, a), 2);
+        G.TextC(x + w / 2, y + 74, Txt.First(it.Name()), G.A(col, a), 28, true);
+        G.TextC(x + w / 2, y + 122, it.Name(), G.A(Ink, a), 18, true);
+        G.TextWrap(x + 12, y + 140, w - 24, it.Desc(), G.A(Ink2, a), 13, 18);
+    }
+}

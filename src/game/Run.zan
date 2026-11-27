@@ -125,6 +125,12 @@ public class RunState {
                 n.layer = L;
                 n.col = count == 1 ? 1 : (count == 2 ? c * 2 : c);
                 n.type = this.PickType(L, c, count);
+                // 同一层不重复出现集市/精英
+                for (int k = 0; k < row.Count; k = k + 1) {
+                    if (row[k].type == n.type && (n.type == MapNode.Shop || n.type == MapNode.Elite || n.type == MapNode.Event)) {
+                        n.type = row[k].type == MapNode.Event ? MapNode.Fight : MapNode.Event;
+                    }
+                }
                 this.nodes.Add(n);
                 row.Add(n);
             }
@@ -336,6 +342,7 @@ public class RunState {
 
     // 是否可以给某侠客（type 0/1 需要侠客，type 2 不需要）
     public bool CanTake(Item it, int heroIdx) {
+        if (it.type == 3) { return heroIdx >= 0 && heroIdx < this.party.Count; }   // 修炼等：任何人
         if (it.type == 2) { return this.manuals.Count < MaxManuals && !this.Has(it.id); }
         if (heroIdx < 0 || heroIdx >= this.party.Count) { return false; }
         Hero h = this.party[heroIdx];

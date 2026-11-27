@@ -226,4 +226,68 @@ public class G {
         G.tx = G.saveTx;
         G.ty = G.saveTy;
     }
+
+    // ---- 扫描线图元（引擎无多边形填充，见 DESIGN.md 引擎需求）----
+    // 等轴测菱形：中心 (cx,cy)，半宽 hw、半高 hh
+    public static void IsoDiamond(double cx, double cy, double hw, double hh, int col) {
+        int pcx = G.X(cx); int pcy = G.Y(cy);
+        int phw = G.S(hw); int phh = G.S(hh);
+        if (phh <= 0) { return; }
+        for (int i = -phh; i < phh; i = i + 1) {
+            double f = (i + 0.5) / phh;
+            if (f < 0) { f = -f; }
+            int half = (int)(phw * (1.0 - f) + 0.5);
+            if (half > 0) { G.c.FillRect(pcx - half, pcy + i, half * 2, 1, col); }
+        }
+    }
+    // 菱形左下侧面（从左顶点到下顶点，向下挤出 depth）
+    public static void IsoSideL(double cx, double cy, double hw, double hh, double depth, int col) {
+        int x0 = G.X(cx - hw); int x1 = G.X(cx);
+        int py = G.Y(cy); int phh = G.S(hh); int pd = G.S(depth);
+        int w = x1 - x0;
+        if (w <= 0) { return; }
+        for (int i = 0; i < w; i = i + 1) {
+            int top = py + (int)((double)i / w * phh);
+            G.c.FillRect(x0 + i, top, 1, pd + 1, col);
+        }
+    }
+    public static void IsoSideR(double cx, double cy, double hw, double hh, double depth, int col) {
+        int x0 = G.X(cx); int x1 = G.X(cx + hw);
+        int py = G.Y(cy); int phh = G.S(hh); int pd = G.S(depth);
+        int w = x1 - x0;
+        if (w <= 0) { return; }
+        for (int i = 0; i < w; i = i + 1) {
+            int top = py + phh - (int)((double)i / w * phh);
+            G.c.FillRect(x0 + i, top, 1, pd + 1, col);
+        }
+    }
+    // 菱形描边
+    public static void IsoOutline(double cx, double cy, double hw, double hh, int col, double t) {
+        G.Line(cx - hw, cy, cx, cy - hh, col, t);
+        G.Line(cx, cy - hh, cx + hw, cy, col, t);
+        G.Line(cx + hw, cy, cx, cy + hh, col, t);
+        G.Line(cx, cy + hh, cx - hw, cy, col, t);
+    }
+    public static void Ellipse(double cx, double cy, double rx, double ry, int col) {
+        int pcx = G.X(cx); int pcy = G.Y(cy);
+        int prx = G.S(rx); int pry = G.S(ry);
+        if (pry <= 0) { return; }
+        for (int i = -pry; i < pry; i = i + 1) {
+            double f = (i + 0.5) / pry;
+            int half = (int)(prx * Math.Sqrt(Math.Max(0, 1.0 - f * f)) + 0.5);
+            if (half > 0) { G.c.FillRect(pcx - half, pcy + i, half * 2, 1, col); }
+        }
+    }
+    // 梯形（上边 topW、下边 botW，中心线 cx）
+    public static void Trap(double cx, double y0, double topW, double y1, double botW, int col) {
+        int p0 = G.Y(y0); int p1 = G.Y(y1);
+        int pcx = G.X(cx);
+        int n = p1 - p0;
+        if (n <= 0) { return; }
+        for (int i = 0; i < n; i = i + 1) {
+            double f = (double)i / n;
+            int half = G.S((topW + (botW - topW) * f) / 2.0);
+            G.c.FillRect(pcx - half, p0 + i, half * 2, 1, col);
+        }
+    }
 }

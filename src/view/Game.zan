@@ -1,0 +1,206 @@
+using System;
+using System.Collections.Generic;
+
+namespace Wx;
+
+// 棋盘上的显示体（逻辑位置的平滑跟随）
+public class Spr {
+    public int uid;
+    public double x;
+    public double y;
+    public double flash;
+    public double alpha;
+    public double lunge;
+    public int lungeDir;
+    public Spr(int uid, double x, double y) { this.uid = uid; this.x = x; this.y = y; this.alpha = 1; }
+}
+
+// 主状态机；画面拆在 BattleView.zan / Screens.zan
+public partial class Game {
+    public const int SMenu = 0;
+    public const int SMap = 1;
+    public const int SBattle = 2;
+    public const int SReward = 3;
+    public const int SShop = 4;
+    public const int SInn = 5;
+    public const int SEvent = 6;
+    public const int SOver = 7;
+
+    public int state;
+    public double time;
+    public double stateTime;
+    public double mx;
+    public double my;
+    public bool clicked;
+    public bool rclicked;
+    public Fx fx;
+    public Profile profile;
+    public RunState run;
+    public int selSect;
+    public int seed;
+
+    // 战斗
+    public Battle battle;
+    public int battleType;
+    public List<Spr> sprs;
+    public int selUid;
+    public int selSkill;
+    public int hoverTile;
+    public double enemyTimer;
+    public double endTimer;
+    public Battle undo;
+    public string banner;
+    public double bannerT;
+    public int lastRound;
+    public int actingUid;
+    // 预览缓存
+    public int pvKey;
+    public Battle pv;
+    public int pvChoice;
+
+    // 奖励/商店/事件
+    public int pendingItem;      // 等待选侠客的物件下标
+    public int pendingShop;
+    public string message;
+    public string eventResult;
+    public bool innDone;
+    public bool trainPick;
+    public int renownGained;
+
+    public Game() {
+        this.fx = new Fx();
+        this.profile = new Profile();
+        this.sprs = new List<Spr>();
+        this.state = SMenu;
+        this.selUid = -1;
+        this.selSkill = -1;
+        this.pendingItem = -1;
+        this.pendingShop = -1;
+        this.seed = (int)(DateTime.GetCurrentUnixMilliseconds() % 900000L) + 100000;
+    }
+
+    public void Go(int s) {
+        this.state = s;
+        this.stateTime = 0;
+        this.pendingItem = -1;
+        this.pendingShop = -1;
+    }
+
+    public bool Hit(double x, double y, double w, double h) {
+        return this.mx >= x && this.mx < x + w && this.my >= y && this.my < y + h;
+    }
+    public bool Btn(double x, double y, double w, double h, string label, int col, bool enabled, double size) {
+        bool hov = enabled && this.Hit(x, y, w, h);
+        Art.Button(x, y, w, h, label, col, enabled, hov, size);
+        if (hov && this.clicked) {
+            this.clicked = false;
+            Sound.Button();
+            return true;
+        }
+        return false;
+    }
+
+    // ---------- 流程 ----------
+    public void NewRun(int sect, int seed) {
+        this.run = new RunState(seed, sect);
+        this.message = null;
+        Sound.StartMusic();
+        this.Go(SMap);
+    }
+
+    public void EnterNode(int id) {
+        int type = this.run.Enter(id);
+        this.message = null;
+        if (type == MapNode.Fight || type == MapNode.Elite || type == MapNode.Boss) { this.StartBattle(type); }
+        else if (type == MapNode.Shop) { this.Go(SShop); }
+        else if (type == MapNode.Inn) { this.innDone = false; this.trainPick = false; this.Go(SInn); }
+        else { this.eventResult = null; this.Go(SEvent); }
+    }
+
+    public void StartBattle(int type) {
+        this.battleType = type;
+        this.battle = this.run.MakeBattle(type);
+        this.battle.quiet = false;
+        this.battle.events.Clear();
+        this.sprs = new List<Spr>();
+        for (int i = 0; i < this.battle.units.Count; i = i + 1) {
+            Unit u = this.battle.units[i];
+            this.sprs.Add(new Spr(u.uid, u.x, u.y));
+        }
+        this.selUid = -1;
+        this.selSkill = -1;
+        this.undo = null;
+        this.endTimer = 0;
+        this.lastRound = 0;
+        this.pv = null;
+        this.pvKey = -1;
+        this.SelectFirstHero();
+        this.Go(SBattle);
+    }
+
+    void SelectFirstHero() {
+        for (int i = 0; i < this.battle.units.Count; i = i + 1) {
+            Unit u = this.battle.units[i];
+            if (u.alive && u.hero && !u.acted) { this.selUid = u.uid; return; }
+        }
+        this.selUid = -1;
+    }
+
+    public void FinishBattle() {
+        bool won = this.battle.phase == Battle.PWon;
+        this.run.FinishBattle(this.battle, this.battleType);
+        this.battle = null;
+        if (this.run.over) { this.EndRun(); return; }
+        if (won) { Sound.Win(); }
+        this.message = "得银 " + S.I(this.run.offerGold) + " 两";
+        if (this.run.offer.Count > 0) { this.Go(SReward); } else { this.Go(SMap); }
+    }
+
+    public void EndRun() {
+        this.renownGained = this.profile.Record(this.run);
+        if (this.run.won) { Sound.Win(); this.fx.Confetti(640, 720, 160, 1200); } else { Sound.Lose(); }
+        this.Go(SOver);
+    }
+
+    public void TakeOffer(int idx, int heroIdx) {
+        if (idx < 0 || idx >= this.run.offer.Count) { return; }
+        Item it = this.run.offer[idx];
+        if (this.run.Take(it, heroIdx)) {
+            Sound.Coin();
+            this.run.offer.Clear();
+            this.pendingItem = -1;
+            this.Go(SMap);
+        }
+    }
+
+    // ---------- 帧更新 ----------
+    public void Update(double dt) {
+        this.time = this.time + dt;
+        this.stateTime = this.stateTime + dt;
+        this.fx.Update(dt);
+        if (this.bannerT > 0) { this.bannerT = this.bannerT - dt; }
+        if (this.state == SBattle && this.battle != null) { this.UpdateBattle(dt); }
+    }
+
+    public void Draw() {
+        double sx = this.fx.shakeX; double sy = this.fx.shakeY;
+        G.tx = G.tx + sx * G.k; G.ty = G.ty + sy * G.k;
+        if (this.state == SMenu) { this.DrawMenu(); }
+        else if (this.state == SMap) { this.DrawMap(); }
+        else if (this.state == SBattle) { this.DrawBattle(); }
+        else if (this.state == SReward) { this.DrawReward(); }
+        else if (this.state == SShop) { this.DrawShop(); }
+        else if (this.state == SInn) { this.DrawInn(); }
+        else if (this.state == SEvent) { this.DrawEvent(); }
+        else if (this.state == SOver) { this.DrawOver(); }
+        this.fx.Draw();
+        this.fx.DrawFlash();
+        G.tx = G.tx - sx * G.k; G.ty = G.ty - sy * G.k;
+        this.clicked = false;
+        this.rclicked = false;
+    }
+
+    public void Key(int code) {
+        if (this.state == SBattle && this.battle != null) { this.BattleKey(code); }
+    }
+}

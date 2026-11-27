@@ -1,0 +1,231 @@
+using System;
+using System.Collections.Generic;
+using Gui;
+using Game.Kit;
+using Game.Foundation.Gui;
+using Wx;
+
+public class Snap {
+    [DllImport("zan_gui")]
+    static extern void zan_gui_window_snapshot(nint hwnd, string path);
+    public static void Window(string path) { zan_gui_window_snapshot(0, path); }
+}
+
+// 自动驾驶：WX_AUTOPLAY=<局数>，机器人经由游戏自身流程函数连打多局（冒烟测全流程）。
+public class Autopilot {
+    public int runsLeft;
+    public int runsDone;
+    public int wins;
+    public double cool;
+    public string shotDir;
+    public int shots;
+    public Autopilot(int runs, string shotDir) { this.runsLeft = runs; this.shotDir = shotDir; }
+
+    void Shot(string name) {
+        if (this.shotDir == null || this.shotDir == "") { return; }
+        Snap.Window(this.shotDir + "/" + name + ".png");
+    }
+
+    public bool Tick(Wx.Game g, double dt) {
+        this.cool = this.cool - dt;
+        if (this.cool > 0) { return false; }
+        this.cool = 0.25;
+        RunState r = g.run;
+        if (g.state == Wx.Game.SMenu) {
+            g.selSect = this.runsDone % 2;
+            g.NewRun(g.selSect, 900000 + this.runsDone * 7717);
+            this.cool = 0.6;
+            return false;
+        }
+        if (g.state == Wx.Game.SMap) { g.EnterNode(Bot.PickNode(r)); this.cool = 0.5; return false; }
+        if (g.state == Wx.Game.SBattle) {
+            Battle b = g.battle;
+            if (b == null || b.phase != Battle.PPlayer) { return false; }
+            if (this.shots < 3 && b.round == 2) { this.shots = this.shots + 1; this.Shot("auto-battle-" + S.I(this.runsDone) + "-" + S.I(this.shots)); }
+            if (!Bot.Step(b)) { g.EndTurn(); this.cool = 0.4; }
+            return false;
+        }
+        if (g.state == Wx.Game.SReward) {
+            int bi = -1; int bh = -1; double bv = 0;
+            for (int i = 0; i < r.offer.Count; i = i + 1) {
+                int h;
+                double v = Bot.ItemValue(r, r.offer[i], out h);
+                if (v > bv) { bv = v; bi = i; bh = h; }
+            }
+            if (bi >= 0) { g.TakeOffer(bi, bh); } else { r.offer.Clear(); g.Go(Wx.Game.SMap); }
+            return false;
+        }
+        if (g.state == Wx.Game.SShop) { Bot.Shop(r); g.Go(Wx.Game.SMap); return false; }
+        if (g.state == Wx.Game.SInn) { Bot.Inn(r); g.Go(Wx.Game.SMap); return false; }
+        if (g.state == Wx.Game.SEvent) {
+            string res = r.ResolveEvent(Bot.EventChoice(r));
+            if (res == "FIGHT") { g.StartBattle(-1); }
+            else if (r.offer.Count > 0) { g.Go(Wx.Game.SReward); }
+            else { g.Go(Wx.Game.SMap); }
+            return false;
+        }
+        if (g.state == Wx.Game.SOver) {
+            if (g.stateTime < 1.0) { return false; }
+            if (r.won) { this.wins = this.wins + 1; }
+            Console.WriteLine("run " + S.I(this.runsDone + 1) + " " + Defs.SectName(r.sect) + ": " + (r.won ? "通关" : "败于 " + r.deathNode) + " 战斗 " + S.I(r.battles) + " 回合 " + S.I(r.rounds));
+            this.Shot("auto-over-" + S.I(this.runsDone));
+            this.runsDone = this.runsDone + 1;
+            this.runsLeft = this.runsLeft - 1;
+            if (this.runsLeft <= 0) {
+                Console.WriteLine("autoplay done: " + S.I(this.wins) + " wins / " + S.I(this.runsDone));
+                return true;
+            }
+            g.Go(Wx.Game.SMenu);
+        }
+        return false;
+    }
+}
+
+// 巡演：WX_TOUR=<目录> 依次走过各界面并截图
+public class Director {
+    public string dir;
+    public int step;
+    public double wait;
+    public Director(string dir) { this.dir = dir; }
+    void Shot(string name) { Snap.Window(this.dir + "/" + name + ".png"); }
+
+    public bool Tick(Wx.Game g, double dt) {
+        this.wait = this.wait - dt;
+        if (this.wait > 0) { return false; }
+        int s = this.step;
+        this.step = this.step + 1;
+        this.wait = 0.8;
+        if (s == 0) { this.wait = 1.0; return false; }
+        if (s == 1) { this.Shot("01-menu"); g.NewRun(0, 20261127); return false; }
+        if (s == 2) { this.Shot("02-map"); g.EnterNode(g.run.Available()[0]); this.wait = 1.6; return false; }
+        if (s == 3) {
+            this.Shot("03-battle");
+            Unit u = g.Sel();
+            if (u != null) {
+                Battle b = g.battle;
+                List<int> r = b.Reach(u);
+                // 走到离敌人最近的位置
+                int best = r[0]; int bd = 99;
+                for (int i = 0; i < r.Count; i = i + 1) {
+                    for (int k = 0; k < b.units.Count; k = k + 1) {
+                        Unit e = b.units[k];
+                        if (!e.alive || e.hero) { continue; }
+                        int d = S.Abs(e.x - r[i] % 8) + S.Abs(e.y - r[i] / 8);
+                        if (d < bd) { bd = d; best = r[i]; }
+                    }
+                }
+                g.DoMove(u, best % 8, best / 8);
+                g.selSkill = u.skills.Count > 1 ? u.skills[1] : u.skills[0];
+                List<Choice> cs = b.Choices(u, g.selSkill);
+                if (cs.Count > 0) {
+                    g.mx = Art.TileX(cs[0].ax, cs[0].ay); g.my = Art.TileY(cs[0].ax, cs[0].ay);
+                    for (int i = 0; i < cs.Count; i = i + 1) { if (cs[i].tiles.Count > 0) { g.mx = Art.TileX(cs[i].ax, cs[i].ay); g.my = Art.TileY(cs[i].ax, cs[i].ay); } }
+                }
+            }
+            this.wait = 0.6;
+            return false;
+        }
+        if (s == 4) { this.Shot("04-skill-preview"); g.selSkill = -1; while (Bot.Step(g.battle)) { } g.EndTurn(); this.wait = 0.9; return false; }
+        if (s == 5) { this.Shot("05-enemy-phase"); this.wait = 3.0; return false; }
+        if (s == 6) {
+            // 一路打完
+            if (g.state == Wx.Game.SBattle) {
+                if (g.battle.phase == Battle.PPlayer) { while (Bot.Step(g.battle)) { } g.EndTurn(); }
+                this.step = 6; this.wait = 0.3; return false;
+            }
+            this.wait = 0.5;
+            return false;
+        }
+        if (s == 7) { this.Shot("06-reward"); g.pendingItem = 0; this.wait = 0.4; return false; }
+        if (s == 8) {
+            this.Shot("07-reward-pick");
+            g.run.offer.Clear();
+            g.run.gold = 160;
+            for (int i = 0; i < g.run.nodes.Count; i = i + 1) { if (g.run.nodes[i].type == MapNode.Shop) { g.run.Enter(i); break; } }
+            g.Go(Wx.Game.SShop);
+            return false;
+        }
+        if (s == 9) { this.Shot("08-shop"); g.run.eventId = 0; g.eventResult = null; g.Go(Wx.Game.SEvent); return false; }
+        if (s == 10) {
+            this.Shot("09-event");
+            // 直接去打首领
+            g.run.cur = g.run.nodes.Count - 2;
+            g.run.manuals.Add(0); g.run.manuals.Add(5);
+            g.EnterNode(g.run.nodes.Count - 1);
+            this.wait = 1.8;
+            return false;
+        }
+        if (s == 11) { this.Shot("10-boss"); g.mx = Art.TileX(3, 1); g.my = Art.TileY(3, 1); this.wait = 0.5; return false; }
+        if (s == 12) { this.Shot("11-boss-hover"); g.run.over = true; g.run.won = true; g.EndRun(); this.wait = 1.2; return false; }
+        if (s == 13) { this.Shot("12-over"); return true; }
+        return false;
+    }
+}
+
+public class Loop : IGuiHostLoop {
+    Wx.Game game;
+    Autopilot pilot;
+    Director director;
+    double speed = 1;
+
+    public void Start(GuiHost host) {
+        Sound.Init();
+        this.game = new Wx.Game();
+        string ap = Environment.GetEnvironmentVariable("WX_AUTOPLAY");
+        if (ap != null && ap != "") {
+            this.pilot = new Autopilot(Convert.ToInt32(ap), Environment.GetEnvironmentVariable("WX_SHOTS"));
+            this.speed = 6;
+        }
+        string tour = Environment.GetEnvironmentVariable("WX_TOUR");
+        if (tour != null && tour != "") { this.director = new Director(tour); }
+    }
+
+    public void Event(GuiHost host, int kind, int code) {
+        Wx.Game g = this.game;
+        if (kind == 2) {
+            if (code == 0) { g.clicked = true; }
+            else if (code == 1) { g.rclicked = true; }
+        } else if (kind == 4) {
+            if (code == 27) {
+                if (g.state == Wx.Game.SMenu) { host.RequestStop(); }
+                else if (g.state == Wx.Game.SBattle && g.selSkill >= 0) { g.selSkill = -1; }
+                else { g.Go(Wx.Game.SMenu); }
+            } else if (code == 77) {
+                Sound.ToggleMute();
+            } else {
+                g.Key(code);
+            }
+        }
+    }
+
+    public void FixedUpdate(GuiHost host, int dt) { }
+
+    public void Update(GuiHost host, int dt) {
+        Wx.Game g = this.game;
+        if (this.director == null) {
+            g.mx = G.MouseX(host.MouseX());
+            g.my = G.MouseY(host.MouseY());
+        }
+        double sec = dt / 1000.0;
+        if (sec > 0.05) { sec = 0.05; }
+        if (sec <= 0) { sec = 1.0 / 60.0; }
+        if (this.director != null && this.director.Tick(g, sec)) { host.RequestStop(); }
+        sec = sec * this.speed;
+        if (this.pilot != null && this.pilot.Tick(g, sec)) { host.RequestStop(); }
+        g.Update(sec);
+    }
+
+    public void Render(GuiHost host, Canvas c, double alpha) {
+        G.Begin(c, host.StageWidth(), host.StageHeight());
+        this.game.Draw();
+    }
+
+    public void Stop(GuiHost host) { }
+}
+
+public class App {
+    public static void Main() {
+        GuiHost host = new GuiHost("江湖残局", 1280, 720, 16);
+        host.Run(new Loop());
+    }
+}

@@ -63,6 +63,11 @@ public class Sound {
         if (!Sound.ok || c == null || !c.IsValid()) { return; }
         c.Play(gain * Sound.sfxGain, 0);
     }
+    public static void Hit() { Sound.P(Sound.sStamp, 0.55); }
+    public static void Down() { Sound.P(Sound.sBomb, 0.45); }
+    public static void Swing() { Sound.P(Sound.sDeal, 0.7); }
+    public static void Thud() { Sound.P(Sound.sStamp, 0.9); }
+    public static void Step() { Sound.P(Sound.sTick, 0.25); }
     public static void Tick() { Sound.P(Sound.sTick, 0.5); }
     public static void Button() { Sound.P(Sound.sButton, 0.5); }
     public static void Deal() { Sound.P(Sound.sDeal, 0.55); }

@@ -1,0 +1,72 @@
+using System;
+using System.IO;
+using System.Collections.Generic;
+
+namespace Wx;
+
+// 局外存档：战绩、声望、解锁（纯文本 key=value）。
+public class Profile {
+    public int runs;
+    public int wins;
+    public int renown;
+    public int bestLayer;
+    string path;
+
+    public Profile() {
+        string dir = Environment.GetEnvironmentVariable("APPDATA");
+        if (dir == null || dir == "") {
+            string home = Environment.GetEnvironmentVariable("HOME");
+            if (home == null || home == "") { home = Path.GetTempPath(); }
+            dir = Path.Combine(home, ".wuxia-tactics");
+        } else {
+            dir = Path.Combine(dir, "wuxia-tactics");
+        }
+        string over = Environment.GetEnvironmentVariable("WX_PROFILE_DIR");
+        if (over != null && over != "") { dir = over; }
+        if (!Directory.Exists(dir)) { Directory.CreateDirectory(dir); }
+        this.path = Path.Combine(dir, "profile.txt");
+        this.Load();
+    }
+
+    void Load() {
+        if (!File.Exists(this.path)) { return; }
+        string text = File.ReadAllText(this.path);
+        List<string> lines = text.Split('\n');
+        for (int i = 0; i < lines.Count; i = i + 1) {
+            string ln = lines[i].Trim();
+            int eq = ln.IndexOf("=");
+            if (eq <= 0) { continue; }
+            string k = ln.Substring(0, eq);
+            int v = Convert.ToInt32(ln.Substring(eq + 1));
+            if (k == "runs") { this.runs = v; }
+            else if (k == "wins") { this.wins = v; }
+            else if (k == "renown") { this.renown = v; }
+            else if (k == "bestLayer") { this.bestLayer = v; }
+        }
+    }
+
+    public void Save() {
+        string s = "runs=" + S.I(this.runs) + "\nwins=" + S.I(this.wins) + "\nrenown=" + S.I(this.renown) + "\nbestLayer=" + S.I(this.bestLayer) + "\n";
+        File.WriteAllText(this.path, s);
+    }
+
+    public bool SectUnlocked(int sect) {
+        if (sect < 2) { return true; }
+        return this.wins >= 1 || this.runs >= 3;
+    }
+
+    // 记一局，返回获得的声望
+    public int Record(RunState run) {
+        bool wasLocked = !this.SectUnlocked(2);
+        this.runs = this.runs + 1;
+        if (run.won) { this.wins = this.wins + 1; }
+        int layer = run.won ? 10 : run.Layer() + 1;
+        if (layer > this.bestLayer) { this.bestLayer = layer; }
+        int gain = layer * 10 + run.kills + (run.won ? 100 : 0);
+        this.renown = this.renown + gain;
+        this.Save();
+        this.justUnlocked = wasLocked && this.SectUnlocked(2);
+        return gain;
+    }
+    public bool justUnlocked;
+}
