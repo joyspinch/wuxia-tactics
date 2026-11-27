@@ -1,0 +1,255 @@
+using System;
+using System.Collections.Generic;
+
+namespace Wx;
+
+// 机器人：贪心 + 意图预测。战斗与整局都能自己打，给冒烟测试和平衡仿真用。
+public class BotPlan {
+    public int uid;
+    public int mx;
+    public int my;
+    public int skill;
+    public int choice;   // -1 = 只移动不出招
+    public double score;
+}
+
+public class Bot {
+    // 局面评估：越大越好
+    public static double Eval(Battle b) {
+        if (b.phase == Battle.PWon) { return 100000; }
+        if (b.phase == Battle.PLost) { return -100000; }
+        double sc = 0;
+        int enemyDmg; int heroKills;
+        int hd = b.PredictHeroDamage(out enemyDmg, out heroKills);
+        sc = sc - hd * 2.2 - heroKills * 14 + enemyDmg * 1.2;
+        for (int i = 0; i < b.units.Count; i = i + 1) {
+            Unit u = b.units[i];
+            if (u.hero) {
+                if (!u.alive) { sc = sc - 40; continue; }
+                sc = sc + u.hp * 0.6 + u.qi * 0.35;
+                // 离最近敌人的距离：鼓励逼近
+                int nd = 99;
+                for (int j = 0; j < b.units.Count; j = j + 1) {
+                    Unit e = b.units[j];
+                    if (!e.alive || e.hero) { continue; }
+                    int md = S.Abs(e.x - u.x) + S.Abs(e.y - u.y);
+                    if (md < nd) { nd = md; }
+                }
+                if (nd < 99) { sc = sc - nd * 0.25; }
+                if (b.SpawnMarkAt(u.x, u.y, false)) { sc = sc + 2.5; }
+            } else {
+                if (!u.alive) { sc = sc + (u.boss ? 400 : 9 + u.tier * 3); continue; }
+                double w = u.boss ? 2.5 : 1.0;
+                sc = sc - u.hp * w - u.guard * 0.3;
+                if (u.stunned) { sc = sc + 1; }
+                if (u.poison > 0) { sc = sc + u.poison * 0.6; }
+            }
+        }
+        return sc;
+    }
+
+    static BotPlan Best(Battle b) {
+        BotPlan best = null;
+        double baseScore = Bot.Eval(b);
+        for (int i = 0; i < b.units.Count; i = i + 1) {
+            Unit u = b.units[i];
+            if (!u.alive || !u.hero || u.acted) { continue; }
+            List<int> tiles;
+            if (u.moved) { tiles = new List<int>(); tiles.Add(u.y * Battle.N + u.x); }
+            else { tiles = b.Reach(u); }
+            for (int t = 0; t < tiles.Count; t = t + 1) {
+                int tx = tiles[t] % Battle.N; int ty = tiles[t] / Battle.N;
+                Battle bm = b.Clone();
+                Unit um = bm.ByUid(u.uid);
+                if (um == null) { continue; }
+                bm.HeroMove(um, tx, ty);
+                List<int> sks = new List<int>();
+                sks.Add(Defs.SkGuard);
+                for (int k = 0; k < u.skills.Count; k = k + 1) { sks.Add(u.skills[k]); }
+                for (int k = 0; k < sks.Count; k = k + 1) {
+                    int sk = sks[k];
+                    if (!bm.CanUse(um, sk)) { continue; }
+                    List<Choice> cs = bm.Choices(um, sk);
+                    for (int c = 0; c < cs.Count; c = c + 1) {
+                        if (cs[c].tiles.Count == 0 && Defs.Skill(sk).pat != Pat.Self) { continue; }
+                        Battle ba = bm.Clone();
+                        Unit ua = ba.ByUid(u.uid);
+                        if (ua == null) { continue; }
+                        ba.HeroAct(ua, sk, cs[c]);
+                        double s = Bot.Eval(ba) - baseScore;
+                        if (best == null || s > best.score) {
+                            best = new BotPlan();
+                            best.uid = u.uid; best.mx = tx; best.my = ty; best.skill = sk; best.choice = c; best.score = s;
+                        }
+                    }
+                }
+            }
+        }
+        return best;
+    }
+
+    // 执行一个最优动作；返回 false 表示没有可做的了
+    public static bool Step(Battle b) {
+        if (b.phase != Battle.PPlayer) { return false; }
+        BotPlan p = Bot.Best(b);
+        if (p == null) { return false; }
+        Unit u = b.ByUid(p.uid);
+        if (u == null) { return false; }
+        b.HeroMove(u, p.mx, p.my);
+        List<Choice> cs = b.Choices(u, p.skill);
+        if (p.choice >= 0 && p.choice < cs.Count) { b.HeroAct(u, p.skill, cs[p.choice]); }
+        else { u.acted = true; }
+        return true;
+    }
+
+    // 打完整场战斗；返回是否胜利
+    public static bool Fight(Battle b, int maxRounds) {
+        while (b.phase != Battle.PWon && b.phase != Battle.PLost) {
+            if (b.round > maxRounds) { b.phase = Battle.PLost; break; }
+            int guard = 0;
+            while (b.phase == Battle.PPlayer && guard < 8 && Bot.Step(b)) { guard = guard + 1; }
+            if (b.phase == Battle.PPlayer) { b.EndPlayerTurn(); }
+            b.RunEnemyPhase();
+        }
+        return b.phase == Battle.PWon;
+    }
+
+    // ---------- 整局决策 ----------
+    public static int PickNode(RunState run) {
+        List<int> av = run.Available();
+        double hpFrac = (double)run.TotalHp() / Math.Max(1, run.TotalMaxHp());
+        int best = av[0]; double bs = -999;
+        for (int i = 0; i < av.Count; i = i + 1) {
+            MapNode n = run.nodes[av[i]];
+            double s = 0;
+            if (n.type == MapNode.Fight) { s = 3; }
+            if (n.type == MapNode.Elite) { s = hpFrac > 0.7 ? 5 : -2; }
+            if (n.type == MapNode.Event) { s = 3.5; }
+            if (n.type == MapNode.Shop) { s = run.gold >= 40 ? 5 : 1; }
+            if (n.type == MapNode.Inn) { s = hpFrac < 0.75 ? 6 : 2; }
+            s = s + run.rng.Unit() * 0.5;
+            if (s > bs) { bs = s; best = av[i]; }
+        }
+        return best;
+    }
+
+    // 物件价值（粗略）：优先心法 > 兵器 > 秘籍
+    public static double ItemValue(RunState run, Item it, out int heroIdx) {
+        heroIdx = -1;
+        double best = -1;
+        if (it.type == 2) {
+            if (!run.CanTake(it, -1)) { return -1; }
+            double[] mv = new double[] { 6, 5, 6, 5, 4, 6, 5, 5, 6, 3 };
+            return mv[it.id];
+        }
+        for (int i = 0; i < run.party.Count; i = i + 1) {
+            if (!run.CanTake(it, i)) { continue; }
+            Hero h = run.party[i];
+            double v = 0;
+            if (it.type == 1) {
+                if (h.weapon >= 0) { v = 1; } else { v = 5; }
+                if (it.id == Defs.WArmor && Defs.Hero(h.def).hp >= 15) { v = v + 1; }
+                if (it.id == Defs.WSword && Defs.Skill(h.skills[0]).dmg >= 2) { v = v + 1; }
+                if (it.id == Defs.WSpear && Defs.Skill(h.skills[0]).pat != Pat.Adj) { v = 0; }
+            } else {
+                SkillDef s = Defs.Skill(it.id);
+                v = 4 - h.skills.Count * 0.5;
+                if (s.pat == Pat.Self && s.guardGain > 0 && Defs.Hero(h.def).hp >= 15) { v = v + 1; }
+            }
+            v = v + i * 0.01;
+            if (v > best) { best = v; heroIdx = i; }
+        }
+        return best;
+    }
+
+    // 从 offer 里拿最好的一件；返回是否拿了
+    public static bool TakeBest(RunState run, List<Item> items) {
+        int bi = -1; int bh = -1; double bv = 0;
+        for (int i = 0; i < items.Count; i = i + 1) {
+            int h;
+            double v = Bot.ItemValue(run, items[i], out h);
+            if (v > bv) { bv = v; bi = i; bh = h; }
+        }
+        if (bi < 0) { return false; }
+        return run.Take(items[bi], bh);
+    }
+
+    public static void Shop(RunState run) {
+        double hpFrac = (double)run.TotalHp() / Math.Max(1, run.TotalMaxHp());
+        if (hpFrac < 0.6) { run.BuyHeal(); }
+        for (int pass = 0; pass < 3; pass = pass + 1) {
+            int bi = -1; int bh = -1; double bv = 2.5;
+            for (int i = 0; i < run.shop.Count; i = i + 1) {
+                if (run.shopSold[i] || run.shop[i].Price() > run.gold) { continue; }
+                int h;
+                double v = Bot.ItemValue(run, run.shop[i], out h);
+                if (v > bv) { bv = v; bi = i; bh = h; }
+            }
+            if (bi < 0) { break; }
+            run.Buy(bi, bh);
+        }
+        if (hpFrac < 0.85) { run.BuyHeal(); }
+    }
+
+    public static void Inn(RunState run) {
+        double hpFrac = (double)run.TotalHp() / Math.Max(1, run.TotalMaxHp());
+        if (hpFrac < 0.8) { run.Rest(); return; }
+        int best = 0;
+        for (int i = 0; i < run.party.Count; i = i + 1) {
+            if (Defs.Skill(run.party[i].skills[0]).dmg > Defs.Skill(run.party[best].skills[0]).dmg) { best = i; }
+        }
+        run.Train(best);
+    }
+
+    public static int EventChoice(RunState run) {
+        int e = run.eventId;
+        double hpFrac = (double)run.TotalHp() / Math.Max(1, run.TotalMaxHp());
+        if (e == 1) { return hpFrac > 0.6 ? 0 : 1; }
+        if (e == 2) { return run.gold >= 60 ? 0 : 1; }
+        if (e == 3) { return run.gold >= 15 && hpFrac < 0.8 ? 0 : 1; }
+        if (e == 4) { return run.manuals.Count < 4 ? 0 : 1; }
+        if (e == 5) { return 0; }
+        return 0;
+    }
+
+    // 纯逻辑地打完一整局；返回 run
+    public static RunState PlayRun(int seed, int sect, bool verbose) {
+        RunState run = new RunState(seed, sect);
+        int safety = 0;
+        while (!run.over && safety < 40) {
+            safety = safety + 1;
+            List<int> av = run.Available();
+            if (av.Count == 0) { break; }
+            int id = Bot.PickNode(run);
+            int type = run.Enter(id);
+            if (type == MapNode.Fight || type == MapNode.Elite || type == MapNode.Boss) {
+                Battle b = run.MakeBattle(type);
+                b.quiet = true;
+                bool won = Bot.Fight(b, 30);
+                run.FinishBattle(b, type);
+                if (verbose) {
+                    Console.WriteLine("  [" + MapNode.TypeLong(type) + "] " + (won ? "胜" : "败") + " 回合 " + S.I(b.round) + " 队伍气血 " + S.I(run.TotalHp()) + "/" + S.I(run.TotalMaxHp()) + " 银 " + S.I(run.gold));
+                }
+                if (run.over) { break; }
+                Bot.TakeBest(run, run.offer);
+            } else if (type == MapNode.Shop) {
+                Bot.Shop(run);
+            } else if (type == MapNode.Inn) {
+                Bot.Inn(run);
+            } else if (type == MapNode.Event) {
+                string r = run.ResolveEvent(Bot.EventChoice(run));
+                if (r == "FIGHT") {
+                    Battle b = run.MakeBattle(-1);
+                    b.quiet = true;
+                    Bot.Fight(b, 30);
+                    run.FinishBattle(b, -1);
+                    if (run.over) { break; }
+                } else {
+                    Bot.TakeBest(run, run.offer);
+                }
+                if (verbose) { Console.WriteLine("  [奇遇] " + run.EventTitle() + "：" + r); }
+            }
+        }
+        return run;
+    }
+}

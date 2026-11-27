@@ -1,0 +1,314 @@
+using System;
+using System.Collections.Generic;
+
+namespace Wx;
+
+// 招式形状
+public class Pat {
+    public const int Adj = 0;        // 相邻一格
+    public const int Line2 = 1;      // 前方两格
+    public const int Line3 = 2;      // 前方三格
+    public const int Arc = 3;        // 前方横扫三格
+    public const int Gap = 4;        // 隔一格（前方第二格）
+    public const int Proj = 5;       // 直线射击，命中第一个单位
+    public const int Point = 6;      // 定点单格
+    public const int PointPlus = 7;  // 定点十字
+    public const int Self = 8;       // 自身
+    public const int Ally = 9;       // 友方（含自身）
+    public const int Around4 = 10;   // 周身四格
+    public const int Around8 = 11;   // 周身八格
+    public const int Charge = 12;    // 冲锋
+    public const int Summon = 13;    // 召唤
+    public static bool Directional(int p) {
+        return p == Adj || p == Line2 || p == Line3 || p == Arc || p == Gap || p == Proj || p == Charge;
+    }
+}
+
+public class SkillDef {
+    public int id;
+    public string name;
+    public string desc;
+    public int pat;
+    public int range;
+    public int minRange;
+    public int dmg;
+    public int push;        // 负数 = 拉
+    public int cost;
+    public bool stun;
+    public int poison;
+    public int guardGain;   // 给目标（友方/自身）架势
+    public int heal;
+    public bool moveAfter;
+    public int drainQi;
+    public bool learnable;  // 可作为秘籍出现
+}
+
+public class HeroDef {
+    public int id;
+    public string name;
+    public string role;
+    public int sect;
+    public int hp;
+    public int move;
+    public int qiMax;
+    public int basic;
+    public int skill;
+    public int color;
+    public int weaponArt;   // 0 剑 1 枪 2 暗器 3 拳 4 刀 5 棍 6 针 7 镖 8 琴
+}
+
+public class EnemyDef {
+    public int id;
+    public string name;
+    public int hp;
+    public int move;
+    public int guard;
+    public int[] skills;
+    public int tier;        // 0 杂兵 1 进阶 2 精英 3 首领
+    public int aura;        // 相邻同伴伤害 +aura
+    public bool ranged;
+    public int art;         // 造型
+    public string blurb;
+}
+
+// 构筑物件：0 秘籍 1 兵器 2 心法
+public class Item {
+    public int type;
+    public int id;
+    public Item(int type, int id) { this.type = type; this.id = id; }
+    public string Name() {
+        if (this.type == 0) { return Defs.Skill(this.id).name; }
+        if (this.type == 1) { return Defs.WeaponName(this.id); }
+        return Defs.ManualName(this.id);
+    }
+    public string Desc() {
+        if (this.type == 0) { return Defs.SkillLine(this.id); }
+        if (this.type == 1) { return Defs.WeaponDesc(this.id); }
+        return Defs.ManualDesc(this.id);
+    }
+    public string TypeName() {
+        if (this.type == 0) { return "秘籍"; }
+        if (this.type == 1) { return "兵器"; }
+        return "心法";
+    }
+    public int Price() {
+        if (this.type == 0) { return 34; }
+        if (this.type == 1) { return 40; }
+        return 48;
+    }
+    public bool Same(Item o) { return o != null && o.type == this.type && o.id == this.id; }
+}
+
+public class Defs {
+    static List<SkillDef> skills;
+    static List<HeroDef> heroes;
+    static List<EnemyDef> enemies;
+
+    public const int SkGuard = 0;
+    public const int WeaponCount = 8;
+    public const int ManualCount = 10;
+    public const int HeroCount = 10;
+    public const int EnemyCount = 15;
+    public const int SectCount = 3;
+
+    // 心法编号
+    public const int MCombo = 0;     // 同气连枝
+    public const int MImpact = 1;    // 借力打力
+    public const int MRecover = 2;   // 龟息功
+    public const int MStill = 3;     // 以静制动
+    public const int MFullQi = 4;    // 九转心经
+    public const int MIron = 5;      // 金刚体
+    public const int MFlank = 6;     // 夹击之道
+    public const int MDrain = 7;     // 嗜战诀
+    public const int MLight = 8;     // 轻身术
+    public const int MGold = 9;      // 聚财术
+
+    // 兵器编号
+    public const int WSword = 0;
+    public const int WSpear = 1;
+    public const int WFan = 2;
+    public const int WGauntlet = 3;
+    public const int WArmor = 4;
+    public const int WBoots = 5;
+    public const int WFlute = 6;
+    public const int WBrush = 7;
+
+    static SkillDef Add(int id, string name, int pat, int dmg, int push, int cost, string desc) {
+        SkillDef s = new SkillDef();
+        s.id = id; s.name = name; s.pat = pat; s.dmg = dmg; s.push = push; s.cost = cost; s.desc = desc;
+        s.range = 1;
+        while (Defs.skills.Count <= id) { Defs.skills.Add(null); }
+        Defs.skills[id] = s;
+        return s;
+    }
+
+    static void Init() {
+        if (Defs.skills != null) { return; }
+        Defs.skills = new List<SkillDef>();
+        SkillDef s;
+        s = Add(0, "守势", Pat.Self, 0, 0, 0, "原地运功，架势 +2"); s.guardGain = 2;
+        // 门派招式
+        Add(1, "刺", Pat.Adj, 2, 0, 0, "相邻一格");
+        Add(2, "剑气", Pat.Line2, 2, 0, 1, "前方两格");
+        Add(3, "戳", Pat.Adj, 2, 0, 0, "相邻一格");
+        Add(4, "突刺", Pat.Adj, 2, 2, 1, "相邻一格，击退 2");
+        s = Add(5, "飞针", Pat.Proj, 1, 0, 0, "直线 4 格内第一个敌人"); s.range = 4;
+        s = Add(6, "透骨钉", Pat.Proj, 3, 0, 2, "直线 5 格内第一个敌人"); s.range = 5;
+        Add(7, "拳", Pat.Adj, 2, 0, 0, "相邻一格");
+        Add(8, "崩拳", Pat.Adj, 2, 2, 1, "相邻一格，击退 2");
+        Add(9, "劈", Pat.Adj, 3, 0, 0, "相邻一格");
+        Add(10, "横扫", Pat.Arc, 2, 0, 1, "前方横扫三格");
+        Add(11, "棍扫", Pat.Adj, 1, 1, 0, "相邻一格，击退 1");
+        s = Add(12, "护法", Pat.Ally, 0, 0, 1, "2 格内一名同伴架势 +4"); s.range = 2; s.guardGain = 4;
+        s = Add(13, "银针", Pat.Proj, 1, 0, 0, "直线 3 格内第一个敌人"); s.range = 3;
+        s = Add(14, "回春针", Pat.Ally, 0, 0, 2, "3 格内一名同伴回复 4 气血"); s.range = 3; s.heal = 4;
+        s = Add(15, "毒镖", Pat.Proj, 1, 0, 0, "直线 4 格，中毒 2"); s.range = 4; s.poison = 2;
+        s = Add(16, "毒雾", Pat.PointPlus, 0, 0, 2, "3 格内十字区域，中毒 3"); s.range = 3; s.poison = 3;
+        s = Add(17, "拨弦", Pat.Proj, 1, 1, 0, "直线 4 格，击退 1"); s.range = 4;
+        Add(18, "音波", Pat.Line3, 1, 1, 1, "前方三格，各击退 1");
+        Add(19, "斩", Pat.Adj, 3, 0, 0, "相邻一格");
+        s = Add(20, "踏风斩", Pat.Adj, 2, 0, 1, "相邻一格，出招后可再移动"); s.moveAfter = true;
+        // 秘籍
+        s = Add(21, "回风剑", Pat.Arc, 2, 1, 2, "前方横扫三格，击退 1"); s.learnable = true;
+        s = Add(22, "铁山靠", Pat.Adj, 1, 3, 1, "相邻一格，击退 3"); s.learnable = true;
+        s = Add(23, "金钟罩", Pat.Self, 0, 0, 1, "自身架势 +5"); s.guardGain = 5; s.learnable = true;
+        s = Add(24, "凌空掌", Pat.Gap, 2, 1, 1, "隔一格打击，击退 1"); s.learnable = true;
+        s = Add(25, "点穴手", Pat.Adj, 1, 0, 2, "相邻一格，眩晕（取消其出招）"); s.stun = true; s.learnable = true;
+        s = Add(26, "连环腿", Pat.Adj, 3, 0, 1, "相邻一格"); s.learnable = true;
+        s = Add(27, "燕返", Pat.Adj, 2, 0, 1, "相邻一格，出招后可再移动"); s.moveAfter = true; s.learnable = true;
+        s = Add(28, "狮吼功", Pat.Around4, 1, 1, 2, "周身四格，各击退 1"); s.learnable = true;
+        s = Add(29, "流星镖", Pat.Proj, 2, 1, 1, "直线 6 格，击退 1"); s.range = 6; s.learnable = true;
+        s = Add(30, "天罗地网", Pat.PointPlus, 1, 0, 2, "2–3 格外十字区域"); s.range = 3; s.minRange = 2; s.learnable = true;
+        s = Add(31, "千斤坠", Pat.Around8, 2, 0, 3, "周身八格"); s.learnable = true;
+        s = Add(32, "擒龙手", Pat.Proj, 1, -3, 1, "直线 4 格，拉近 3"); s.range = 4; s.learnable = true;
+        // 敌方招式
+        Add(40, "砍", Pat.Adj, 2, 0, 0, "相邻一格");
+        Add(41, "横劈", Pat.Arc, 2, 0, 0, "前方横扫三格");
+        s = Add(42, "射箭", Pat.Proj, 2, 0, 0, "直线射击，命中第一个单位"); s.range = 6;
+        Add(43, "枪刺", Pat.Line2, 2, 0, 0, "前方两格");
+        Add(44, "盾击", Pat.Adj, 2, 1, 0, "相邻一格，击退 1");
+        Add(45, "撕咬", Pat.Adj, 2, 0, 0, "相邻一格");
+        s = Add(46, "火药", Pat.PointPlus, 2, 0, 0, "2–4 格外十字爆炸"); s.range = 4; s.minRange = 2;
+        Add(47, "背刺", Pat.Adj, 4, 0, 0, "相邻一格，重击");
+        s = Add(48, "摄魂", Pat.Point, 1, 0, 0, "4 格内单格，吸走 2 内力"); s.range = 4; s.drainQi = 2;
+        Add(49, "鼓槌", Pat.Adj, 1, 0, 0, "相邻一格");
+        s = Add(50, "冲撞", Pat.Charge, 3, 1, 0, "直线冲锋，撞到的单位受伤并击退 1"); s.range = 7;
+        Add(51, "双斩", Pat.Arc, 3, 0, 0, "前方横扫三格");
+        Add(52, "震地", Pat.Around8, 3, 0, 0, "周身八格");
+        s = Add(53, "毒瘴", Pat.PointPlus, 1, 0, 0, "3 格内十字，中毒 3"); s.range = 3; s.poison = 3;
+        Add(54, "开山斧", Pat.Line3, 4, 1, 0, "前方三格，击退 1");
+        Add(55, "召集", Pat.Summon, 0, 0, 0, "召来两名喽啰");
+        Add(56, "旋风斩", Pat.Around8, 3, 0, 0, "周身八格");
+
+        Defs.heroes = new List<HeroDef>();
+        H(0, "林霜", "剑客", 0, 14, 4, 3, 1, 2, 0xFF3E8F86, 0);
+        H(1, "秦岳", "枪客", 0, 16, 3, 3, 3, 4, 0xFF2F6F9E, 1);
+        H(2, "苏蝉", "暗器", 0, 12, 3, 3, 5, 6, 0xFF6E8F3A, 2);
+        H(3, "铁牛", "拳师", 1, 18, 3, 3, 7, 8, 0xFFA8562C, 3);
+        H(4, "韩烈", "刀客", 1, 15, 3, 3, 9, 10, 0xFF8C2F2F, 4);
+        H(5, "了尘", "棍僧", 1, 16, 3, 3, 11, 12, 0xFFC08A2E, 5);
+        H(6, "白芷", "医者", 2, 12, 3, 3, 13, 14, 0xFF4FA36A, 6);
+        H(7, "蓝鸢", "毒师", 2, 12, 3, 3, 15, 16, 0xFF5E4C9E, 7);
+        H(8, "云裳", "琴师", 2, 13, 3, 3, 17, 18, 0xFFB0507E, 8);
+        H(9, "无名", "游侠", 9, 14, 4, 3, 19, 20, 0xFF555A66, 4);
+
+        Defs.enemies = new List<EnemyDef>();
+        E(0, "山贼", 5, 3, 0, new int[] { 40 }, 0, 0, false, 0, "最常见的拦路货色");
+        E(1, "刀匪", 6, 3, 0, new int[] { 41 }, 0, 0, false, 1, "横劈三格，别并排站");
+        E(2, "弓手", 4, 2, 0, new int[] { 42 }, 0, 0, true, 2, "直线射击，箭会射中第一个挡路的人");
+        E(3, "枪兵", 6, 2, 0, new int[] { 43 }, 0, 0, false, 3, "一刺两格");
+        E(4, "盾卫", 6, 2, 3, new int[] { 44 }, 1, 0, false, 4, "每回合架势 +3；撞击无视架势");
+        E(5, "野狼", 4, 4, 0, new int[] { 45 }, 0, 0, false, 5, "跑得快");
+        E(6, "火药手", 4, 2, 0, new int[] { 46 }, 1, 0, true, 6, "远处丢火药，十字爆炸，敌我不分");
+        E(7, "刺客", 5, 5, 0, new int[] { 47 }, 1, 0, false, 7, "移动 5，一刀 4 伤");
+        E(8, "妖道", 5, 2, 0, new int[] { 48 }, 1, 0, true, 8, "吸走内力");
+        E(9, "鼓手", 6, 2, 0, new int[] { 49 }, 1, 1, false, 9, "相邻同伴伤害 +1");
+        E(10, "力士", 10, 2, 0, new int[] { 50 }, 1, 0, false, 10, "直线冲撞，撞人击退");
+        E(11, "双刀客", 16, 4, 0, new int[] { 51 }, 2, 0, false, 11, "精英：横扫三格 3 伤");
+        E(12, "铁塔", 20, 2, 4, new int[] { 52 }, 2, 0, false, 12, "精英：每回合架势 +4，震地八格");
+        E(13, "毒娘子", 14, 3, 0, new int[] { 53 }, 2, 0, true, 13, "精英：十字毒瘴");
+        E(14, "黑风寨主", 46, 3, 0, new int[] { 54, 56, 55 }, 3, 0, false, 14, "首领：开山斧 → 旋风斩 → 召集，半血狂暴（伤害 +1，移动 +1）");
+    }
+
+    static void H(int id, string name, string role, int sect, int hp, int move, int qi, int basic, int skill, int color, int art) {
+        HeroDef h = new HeroDef();
+        h.id = id; h.name = name; h.role = role; h.sect = sect; h.hp = hp; h.move = move; h.qiMax = qi;
+        h.basic = basic; h.skill = skill; h.color = color; h.weaponArt = art;
+        Defs.heroes.Add(h);
+    }
+    static void E(int id, string name, int hp, int move, int guard, int[] sk, int tier, int aura, bool ranged, int art, string blurb) {
+        EnemyDef e = new EnemyDef();
+        e.id = id; e.name = name; e.hp = hp; e.move = move; e.guard = guard; e.skills = sk; e.tier = tier;
+        e.aura = aura; e.ranged = ranged; e.art = art; e.blurb = blurb;
+        Defs.enemies.Add(e);
+    }
+
+    public static SkillDef Skill(int id) { Defs.Init(); return Defs.skills[id]; }
+    public static HeroDef Hero(int id) { Defs.Init(); return Defs.heroes[id]; }
+    public static EnemyDef Enemy(int id) { Defs.Init(); return Defs.enemies[id]; }
+
+    public static List<int> LearnableSkills() {
+        Defs.Init();
+        List<int> r = new List<int>();
+        for (int i = 0; i < Defs.skills.Count; i = i + 1) {
+            if (Defs.skills[i] != null && Defs.skills[i].learnable) { r.Add(i); }
+        }
+        return r;
+    }
+
+    public static string SkillLine(int id) {
+        SkillDef s = Defs.Skill(id);
+        string r = s.desc;
+        if (s.dmg > 0) { r = r + "，伤 " + S.I(s.dmg); }
+        if (s.cost > 0) { r = r + "，耗内力 " + S.I(s.cost); }
+        return r;
+    }
+
+    public static string SectName(int s) {
+        if (s == 0) { return "青崖剑派"; }
+        if (s == 1) { return "铁衣门"; }
+        if (s == 2) { return "百草谷"; }
+        return "散人";
+    }
+    public static string SectDesc(int s) {
+        if (s == 0) { return "身法轻灵，擅长夹击与远近配合。剑客、枪客、暗器手。"; }
+        if (s == 1) { return "皮糙肉厚，擅长击退与架势。拳师、刀客、棍僧。"; }
+        return "以毒、控、疗见长，打法最绕。医者、毒师、琴师。";
+    }
+    public static int SectColor(int s) {
+        if (s == 0) { return 0xFF3E8F86; }
+        if (s == 1) { return 0xFFA8562C; }
+        return 0xFF5E4C9E;
+    }
+
+    public static string WeaponName(int id) {
+        string[] t = new string[] { "青钢剑", "白蜡长枪", "铁骨扇", "乌金拳套", "软猬甲", "踏云靴", "玉箫", "判官笔" };
+        return t[id];
+    }
+    public static string WeaponDesc(int id) {
+        if (id == 0) { return "普攻伤害 +1"; }
+        if (id == 1) { return "相邻一格的普攻改为前方两格"; }
+        if (id == 2) { return "普攻附带击退 1"; }
+        if (id == 3) { return "此人造成的撞击伤害 +2"; }
+        if (id == 4) { return "气血上限 +5"; }
+        if (id == 5) { return "移动 +1"; }
+        if (id == 6) { return "内力上限 +1，开战内力全满"; }
+        return "对眩晕或中毒的敌人伤害 +2";
+    }
+    public static string ManualName(int id) {
+        string[] t = new string[] { "同气连枝", "借力打力", "龟息功", "以静制动", "九转心经", "金刚体", "夹击之道", "嗜战诀", "轻身术", "聚财术" };
+        return t[id];
+    }
+    public static string ManualDesc(int id) {
+        if (id == 0) { return "合击：每名相邻同伴的加成由 +1 变为 +2"; }
+        if (id == 1) { return "所有撞击伤害 +1"; }
+        if (id == 2) { return "每场战斗后，全队回复 3 气血"; }
+        if (id == 3) { return "本回合未移动就出招，伤害 +1"; }
+        if (id == 4) { return "开战时全队内力全满"; }
+        if (id == 5) { return "我方每回合开始，全队架势 +1"; }
+        if (id == 6) { return "夹击伤害由 ×1.5 变为 ×2"; }
+        if (id == 7) { return "击杀敌人时回复 2 气血"; }
+        if (id == 8) { return "全队移动 +1"; }
+        return "战斗获得的银两 +50%";
+    }
+}

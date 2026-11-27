@@ -1,0 +1,917 @@
+using System;
+using System.Collections.Generic;
+
+namespace Wx;
+
+public class Unit {
+    public int uid;
+    public bool hero;
+    public int kind;          // HeroDef / EnemyDef id
+    public int slot;          // 侠客在队伍中的下标
+    public int x;
+    public int y;
+    public int hp;
+    public int maxHp;
+    public int guard;
+    public int qi;
+    public int qiMax;
+    public int move;
+    public int poison;
+    public bool alive;
+    public bool moved;
+    public bool acted;
+    public bool stillThisTurn;   // 本回合尚未移动过
+    public List<int> skills;
+    public int weapon;
+    public int atkBonus;
+    public bool boss;
+    public int tier;
+    public int aura;
+    // 敌方意图
+    public bool hasIntent;
+    public int iSkill;
+    public int iDir;
+    public int iox;
+    public int ioy;
+    public bool stunned;
+    public int facing;
+
+    public Unit() { this.alive = true; this.weapon = -1; this.facing = 2; }
+
+    public Unit Clone() {
+        Unit u = new Unit();
+        u.uid = this.uid; u.hero = this.hero; u.kind = this.kind; u.slot = this.slot;
+        u.x = this.x; u.y = this.y; u.hp = this.hp; u.maxHp = this.maxHp; u.guard = this.guard;
+        u.qi = this.qi; u.qiMax = this.qiMax; u.move = this.move; u.poison = this.poison;
+        u.alive = this.alive; u.moved = this.moved; u.acted = this.acted; u.stillThisTurn = this.stillThisTurn;
+        u.skills = this.skills; u.weapon = this.weapon; u.atkBonus = this.atkBonus;
+        u.boss = this.boss; u.tier = this.tier; u.aura = this.aura;
+        u.hasIntent = this.hasIntent; u.iSkill = this.iSkill; u.iDir = this.iDir; u.iox = this.iox; u.ioy = this.ioy;
+        u.stunned = this.stunned; u.facing = this.facing;
+        return u;
+    }
+
+    public string Name() { return this.hero ? Defs.Hero(this.kind).name : Defs.Enemy(this.kind).name; }
+    public bool Enraged() { return this.boss && this.hp * 2 <= this.maxHp; }
+}
+
+// 一次出招的可选落点
+public class Choice {
+    public int ax;
+    public int ay;
+    public int dir;
+    public List<int> tiles;   // 受影响格（打包 y*8+x）
+    public List<int> path;    // 显示用轨迹
+    public Choice() { this.tiles = new List<int>(); this.path = new List<int>(); }
+}
+
+// 给画面用的事件
+public class BEvent {
+    public const int Damage = 0;
+    public const int Heal = 1;
+    public const int Guard = 2;
+    public const int Move = 3;
+    public const int Death = 4;
+    public const int Text = 5;
+    public const int Attack = 6;
+    public const int Impact = 7;
+    public const int Spawn = 8;
+    public int kind;
+    public int uid;
+    public int x;
+    public int y;
+    public int value;
+    public string text;
+}
+
+public class Wave {
+    public int round;
+    public int kind;
+    public int mx;
+    public int my;
+    public bool marked;
+    public bool done;
+}
+
+public class Battle {
+    public const int N = 8;
+    public const int TFloor = 0;
+    public const int TRock = 1;
+    public const int TBamboo = 2;
+    public const int TCliff = 3;
+
+    public const int PPlayer = 0;
+    public const int PEnemy = 1;
+    public const int PWon = 2;
+    public const int PLost = 3;
+
+    public int[] terrain;
+    public List<Unit> units;
+    public List<Wave> waves;
+    public bool[] mf;          // 心法
+    public Rng rng;
+    public int round;
+    public int phase;
+    public int resolveIdx;
+    public bool quiet;
+    public List<BEvent> events;
+    public int nextUid;
+    public int kills;
+    public int hpScalePct;
+    public bool bossFight;
+
+    public Battle() {
+        this.terrain = new int[N * N];
+        this.units = new List<Unit>();
+        this.waves = new List<Wave>();
+        this.events = new List<BEvent>();
+        this.mf = new bool[Defs.ManualCount];
+        this.rng = new Rng(1);
+        this.hpScalePct = 100;
+    }
+
+    public Battle Clone() {
+        Battle b = new Battle();
+        b.terrain = this.terrain;
+        for (int i = 0; i < this.units.Count; i = i + 1) { b.units.Add(this.units[i].Clone()); }
+        for (int i = 0; i < this.waves.Count; i = i + 1) {
+            Wave w = this.waves[i];
+            Wave c = new Wave();
+            c.round = w.round; c.kind = w.kind; c.mx = w.mx; c.my = w.my; c.marked = w.marked; c.done = w.done;
+            b.waves.Add(c);
+        }
+        b.mf = this.mf;
+        b.rng = new Rng(this.rng.state);
+        b.round = this.round; b.phase = this.phase; b.resolveIdx = this.resolveIdx;
+        b.quiet = true;
+        b.nextUid = this.nextUid; b.kills = this.kills; b.hpScalePct = this.hpScalePct; b.bossFight = this.bossFight;
+        return b;
+    }
+
+    // ---------- 基础查询 ----------
+    public static bool InB(int x, int y) { return x >= 0 && y >= 0 && x < N && y < N; }
+    public int T(int x, int y) { return this.terrain[y * N + x]; }
+    public Unit At(int x, int y) {
+        for (int i = 0; i < this.units.Count; i = i + 1) {
+            Unit u = this.units[i];
+            if (u.alive && u.x == x && u.y == y) { return u; }
+        }
+        return null;
+    }
+    public Unit ByUid(int uid) {
+        for (int i = 0; i < this.units.Count; i = i + 1) { if (this.units[i].uid == uid) { return this.units[i]; } }
+        return null;
+    }
+    public bool Standable(int x, int y) {
+        if (!Battle.InB(x, y)) { return false; }
+        int t = this.T(x, y);
+        return t != TRock && t != TCliff;
+    }
+    public bool Free(int x, int y) { return this.Standable(x, y) && this.At(x, y) == null && !this.SpawnMarkAt(x, y, false); }
+    public bool SpawnMarkAt(int x, int y, bool any) {
+        for (int i = 0; i < this.waves.Count; i = i + 1) {
+            Wave w = this.waves[i];
+            if (w.marked && !w.done && w.mx == x && w.my == y) { return true; }
+        }
+        return false;
+    }
+    public int AliveCount(bool hero) {
+        int n = 0;
+        for (int i = 0; i < this.units.Count; i = i + 1) { if (this.units[i].alive && this.units[i].hero == hero) { n = n + 1; } }
+        return n;
+    }
+
+    void Ev(int kind, Unit u, int x, int y, int value, string text) {
+        if (this.quiet) { return; }
+        BEvent e = new BEvent();
+        e.kind = kind; e.uid = u != null ? u.uid : -1; e.x = x; e.y = y; e.value = value; e.text = text;
+        this.events.Add(e);
+    }
+
+    // ---------- 生成 ----------
+    public Unit AddHero(int kind, int slot, int x, int y) {
+        Unit u = new Unit();
+        u.uid = this.nextUid; this.nextUid = this.nextUid + 1;
+        u.hero = true; u.kind = kind; u.slot = slot; u.x = x; u.y = y; u.facing = 0;
+        this.units.Add(u);
+        return u;
+    }
+    public Unit AddEnemy(int kind, int x, int y) {
+        EnemyDef d = Defs.Enemy(kind);
+        Unit u = new Unit();
+        u.uid = this.nextUid; this.nextUid = this.nextUid + 1;
+        u.hero = false; u.kind = kind; u.x = x; u.y = y;
+        int hp = (d.hp * this.hpScalePct + 50) / 100;
+        if (d.tier == 3) { hp = d.hp + (this.hpScalePct - 100) / 5; }
+        u.hp = hp; u.maxHp = hp;
+        u.move = d.move; u.tier = d.tier; u.boss = d.tier == 3; u.aura = d.aura;
+        u.skills = new List<int>();
+        for (int i = 0; i < d.skills.Length; i = i + 1) { u.skills.Add(d.skills[i]); }
+        u.facing = 2;
+        this.units.Add(u);
+        return u;
+    }
+
+    // 开战：敌人亮招，进入我方回合
+    public void Begin() {
+        this.round = 1;
+        this.MarkWaves();
+        this.DeclareAll();
+        this.StartPlayerTurn(true);
+    }
+
+    // ---------- 移动 ----------
+    // 可停留的格子（含原地），打包 y*N+x
+    public List<int> Reach(Unit u) {
+        List<int> res = new List<int>();
+        int[] dist = new int[N * N];
+        for (int i = 0; i < N * N; i = i + 1) { dist[i] = -1; }
+        List<int> q = new List<int>();
+        int start = u.y * N + u.x;
+        dist[start] = 0;
+        q.Add(start);
+        int head = 0;
+        int mv = this.MoveOf(u);
+        while (head < q.Count) {
+            int cur = q[head]; head = head + 1;
+            int cx = cur % N; int cy = cur / N;
+            if (dist[cur] >= mv) { continue; }
+            for (int d = 0; d < 4; d = d + 1) {
+                int nx = cx + Dir.Dx(d); int ny = cy + Dir.Dy(d);
+                if (!this.Standable(nx, ny)) { continue; }
+                int ni = ny * N + nx;
+                if (dist[ni] >= 0) { continue; }
+                Unit o = this.At(nx, ny);
+                if (o != null && o.hero != u.hero) { continue; }   // 不能穿过敌方
+                dist[ni] = dist[cur] + 1;
+                q.Add(ni);
+            }
+        }
+        for (int i = 0; i < q.Count; i = i + 1) {
+            int t = q[i];
+            if (t == start) { res.Add(t); continue; }
+            if (this.At(t % N, t / N) == null) { res.Add(t); }
+        }
+        return res;
+    }
+
+    public int MoveOf(Unit u) {
+        int m = u.move;
+        if (u.hero) {
+            if (u.weapon == Defs.WBoots) { m = m + 1; }
+            if (this.mf[Defs.MLight]) { m = m + 1; }
+        } else if (u.Enraged()) { m = m + 1; }
+        return m;
+    }
+
+    public bool CanMove(Unit u) { return u.alive && u.hero && !u.moved && this.phase == PPlayer; }
+
+    public bool HeroMove(Unit u, int x, int y) {
+        if (!this.CanMove(u)) { return false; }
+        List<int> r = this.Reach(u);
+        if (!r.Contains(y * N + x)) { return false; }
+        if (x == u.x && y == u.y) { return true; }
+        u.facing = Dir.Of(x - u.x, y - u.y);
+        u.x = x; u.y = y;
+        u.moved = true;
+        u.stillThisTurn = false;
+        this.Ev(BEvent.Move, u, x, y, 0, null);
+        return true;
+    }
+
+    // ---------- 招式区域 ----------
+    public int BasicOf(Unit u) { return u.skills.Count > 0 ? u.skills[0] : 0; }
+
+    // 兵器修正后的形状
+    public int PatOf(Unit u, int skill) {
+        SkillDef s = Defs.Skill(skill);
+        if (u.hero && u.weapon == Defs.WSpear && skill == this.BasicOf(u) && s.pat == Pat.Adj) { return Pat.Line2; }
+        return s.pat;
+    }
+    public int PushOf(Unit u, int skill) {
+        SkillDef s = Defs.Skill(skill);
+        int p = s.push;
+        if (u.hero && u.weapon == Defs.WFan && skill == this.BasicOf(u) && p >= 0) { p = p + 1; }
+        return p;
+    }
+
+    // 从 (ox,oy) 朝 dir 出招（点状招式用 tx,ty）
+    public void Area(Unit src, int skill, int ox, int oy, int dir, int tx, int ty, Choice c) {
+        SkillDef s = Defs.Skill(skill);
+        int pat = this.PatOf(src, skill);
+        int dx = Dir.Dx(dir); int dy = Dir.Dy(dir);
+        c.dir = dir;
+        if (pat == Pat.Adj) { this.AddT(c, ox + dx, oy + dy); }
+        else if (pat == Pat.Line2 || pat == Pat.Line3) {
+            int n = pat == Pat.Line2 ? 2 : 3;
+            for (int k = 1; k <= n; k = k + 1) { this.AddT(c, ox + dx * k, oy + dy * k); }
+        } else if (pat == Pat.Arc) {
+            int fx = ox + dx; int fy = oy + dy;
+            this.AddT(c, fx - dy, fy - dx);
+            this.AddT(c, fx, fy);
+            this.AddT(c, fx + dy, fy + dx);
+        } else if (pat == Pat.Gap) { this.AddT(c, ox + dx * 2, oy + dy * 2); }
+        else if (pat == Pat.Proj) {
+            for (int k = 1; k <= s.range; k = k + 1) {
+                int x = ox + dx * k; int y = oy + dy * k;
+                if (!Battle.InB(x, y) || this.T(x, y) == TRock) { break; }
+                c.path.Add(y * N + x);
+                Unit o = this.At(x, y);
+                if (o != null && o != src) {
+                    if (src.hero && o.hero) { continue; }
+                    c.tiles.Add(y * N + x);
+                    break;
+                }
+            }
+        } else if (pat == Pat.Charge) {
+            int x = ox; int y = oy;
+            for (int k = 1; k <= s.range; k = k + 1) {
+                int nx = x + dx; int ny = y + dy;
+                if (!this.Standable(nx, ny)) { break; }
+                c.path.Add(ny * N + nx);
+                Unit o = this.At(nx, ny);
+                if (o != null && o != src) { c.tiles.Add(ny * N + nx); break; }
+                x = nx; y = ny;
+            }
+        } else if (pat == Pat.Point) { this.AddT(c, tx, ty); }
+        else if (pat == Pat.PointPlus) {
+            this.AddT(c, tx, ty);
+            for (int d = 0; d < 4; d = d + 1) { this.AddT(c, tx + Dir.Dx(d), ty + Dir.Dy(d)); }
+        } else if (pat == Pat.Self) { this.AddT(c, ox, oy); }
+        else if (pat == Pat.Ally) { this.AddT(c, tx, ty); }
+        else if (pat == Pat.Around4) {
+            for (int d = 0; d < 4; d = d + 1) { this.AddT(c, ox + Dir.Dx(d), oy + Dir.Dy(d)); }
+        } else if (pat == Pat.Around8) {
+            for (int yy = -1; yy <= 1; yy = yy + 1) {
+                for (int xx = -1; xx <= 1; xx = xx + 1) { if (xx != 0 || yy != 0) { this.AddT(c, ox + xx, oy + yy); } }
+            }
+        }
+        if (c.path.Count == 0) { for (int i = 0; i < c.tiles.Count; i = i + 1) { c.path.Add(c.tiles[i]); } }
+    }
+    void AddT(Choice c, int x, int y) { if (Battle.InB(x, y)) { c.tiles.Add(y * N + x); } }
+
+    public bool CanUse(Unit u, int skill) {
+        if (!u.alive || u.acted || this.phase != PPlayer) { return false; }
+        return u.qi >= Defs.Skill(skill).cost;
+    }
+
+    // 侠客某招的全部可选落点
+    public List<Choice> Choices(Unit u, int skill) {
+        List<Choice> res = new List<Choice>();
+        SkillDef s = Defs.Skill(skill);
+        int pat = this.PatOf(u, skill);
+        if (Pat.Directional(pat)) {
+            for (int d = 0; d < 4; d = d + 1) {
+                Choice c = new Choice();
+                this.Area(u, skill, u.x, u.y, d, 0, 0, c);
+                if (c.path.Count == 0) { continue; }
+                int a = c.tiles.Count > 0 ? c.tiles[0] : c.path[c.path.Count - 1];
+                if (pat == Pat.Arc && c.tiles.Count > 0) { a = (u.y + Dir.Dy(d)) * N + u.x + Dir.Dx(d); }
+                c.ax = a % N; c.ay = a / N;
+                res.Add(c);
+            }
+        } else if (pat == Pat.Point || pat == Pat.PointPlus) {
+            for (int y = 0; y < N; y = y + 1) {
+                for (int x = 0; x < N; x = x + 1) {
+                    int md = S.Abs(x - u.x) + S.Abs(y - u.y);
+                    if (md > s.range || md < Math.Max(1, s.minRange)) { continue; }
+                    Choice c = new Choice();
+                    this.Area(u, skill, u.x, u.y, Dir.Of(x - u.x, y - u.y), x, y, c);
+                    c.ax = x; c.ay = y;
+                    res.Add(c);
+                }
+            }
+        } else if (pat == Pat.Ally) {
+            for (int i = 0; i < this.units.Count; i = i + 1) {
+                Unit o = this.units[i];
+                if (!o.alive || !o.hero) { continue; }
+                if (S.Abs(o.x - u.x) + S.Abs(o.y - u.y) > s.range) { continue; }
+                Choice c = new Choice();
+                this.Area(u, skill, u.x, u.y, 0, o.x, o.y, c);
+                c.ax = o.x; c.ay = o.y;
+                res.Add(c);
+            }
+        } else {
+            Choice c = new Choice();
+            this.Area(u, skill, u.x, u.y, u.facing, 0, 0, c);
+            c.ax = u.x; c.ay = u.y;
+            res.Add(c);
+        }
+        return res;
+    }
+
+    // ---------- 伤害 ----------
+    public int ComboValue() { return this.mf[Defs.MCombo] ? 2 : 1; }
+
+    // 侠客对某敌人的伤害预估
+    public int HeroDamage(Unit src, int skill, Unit t, int dir, bool flankable) {
+        SkillDef s = Defs.Skill(skill);
+        if (s.dmg <= 0) { return 0; }
+        int dmg = s.dmg + src.atkBonus;
+        if (skill == this.BasicOf(src) && src.weapon == Defs.WSword) { dmg = dmg + 1; }
+        if (src.weapon == Defs.WBrush && (t.stunned || t.poison > 0)) { dmg = dmg + 2; }
+        if (this.mf[Defs.MStill] && src.stillThisTurn) { dmg = dmg + 1; }
+        if (flankable) {
+            int bx = t.x + Dir.Dx(dir); int by = t.y + Dir.Dy(dir);
+            Unit b = Battle.InB(bx, by) ? this.At(bx, by) : null;
+            if (b != null && b.hero && b != src) {
+                dmg = this.mf[Defs.MFlank] ? dmg * 2 : (dmg * 3 + 1) / 2;
+            }
+        }
+        int adj = 0;
+        for (int d = 0; d < 4; d = d + 1) {
+            Unit o = this.AtSafe(t.x + Dir.Dx(d), t.y + Dir.Dy(d));
+            if (o != null && o.hero && o != src) { adj = adj + 1; }
+        }
+        dmg = dmg + adj * this.ComboValue();
+        if (this.T(t.x, t.y) == TBamboo) { dmg = dmg - 1; }
+        if (dmg < 1) { dmg = 1; }
+        return dmg;
+    }
+    public bool IsFlank(Unit src, Unit t, int dir) {
+        Unit b = this.AtSafe(t.x + Dir.Dx(dir), t.y + Dir.Dy(dir));
+        return b != null && b.hero && b != src;
+    }
+    public int ComboCount(Unit src, Unit t) {
+        int adj = 0;
+        for (int d = 0; d < 4; d = d + 1) {
+            Unit o = this.AtSafe(t.x + Dir.Dx(d), t.y + Dir.Dy(d));
+            if (o != null && o.hero && o != src) { adj = adj + 1; }
+        }
+        return adj;
+    }
+    public Unit AtSafe(int x, int y) { return Battle.InB(x, y) ? this.At(x, y) : null; }
+
+    public int EnemyDamage(Unit e, int skill) {
+        SkillDef s = Defs.Skill(skill);
+        if (s.dmg <= 0) { return 0; }
+        int dmg = s.dmg;
+        for (int i = 0; i < this.units.Count; i = i + 1) {
+            Unit o = this.units[i];
+            if (o.alive && !o.hero && o != e && o.aura > 0 && S.Abs(o.x - e.x) <= 1 && S.Abs(o.y - e.y) <= 1) { dmg = dmg + o.aura; }
+        }
+        if (e.Enraged()) { dmg = dmg + 1; }
+        return dmg;
+    }
+
+    // 受伤：先扣架势；pierce 无视架势
+    public void Hurt(Unit t, int dmg, bool pierce, Unit src) {
+        if (!t.alive || dmg <= 0) { return; }
+        int d = dmg;
+        if (!pierce && t.guard > 0) {
+            int a = Math.Min(t.guard, d);
+            t.guard = t.guard - a;
+            d = d - a;
+        }
+        t.hp = t.hp - d;
+        this.Ev(BEvent.Damage, t, t.x, t.y, dmg, d < dmg ? "格" : null);
+        if (t.hp <= 0) { this.Kill(t, src); }
+    }
+
+    void Kill(Unit t, Unit src) {
+        t.hp = 0;
+        t.alive = false;
+        t.hasIntent = false;
+        this.Ev(BEvent.Death, t, t.x, t.y, 0, null);
+        if (!t.hero) {
+            this.kills = this.kills + 1;
+            if (src != null && src.hero && src.alive) {
+                src.qi = Math.Min(src.qiMax, src.qi + 1);
+                if (this.mf[Defs.MDrain]) { this.HealUnit(src, 2); }
+            }
+        }
+    }
+
+    public void HealUnit(Unit t, int n) {
+        if (!t.alive) { return; }
+        int before = t.hp;
+        t.hp = Math.Min(t.maxHp, t.hp + n);
+        if (t.hp > before) { this.Ev(BEvent.Heal, t, t.x, t.y, t.hp - before, null); }
+    }
+
+    int ImpactDamage(Unit src) {
+        int d = 1;
+        if (this.mf[Defs.MImpact] && src != null && src.hero) { d = d + 1; }
+        if (src != null && src.hero && src.weapon == Defs.WGauntlet) { d = d + 2; }
+        return d;
+    }
+
+    // 击退 n 格（n<0 视为反向拉）
+    public void Push(Unit t, int dir, int n, Unit src) {
+        if (!t.alive || n == 0) { return; }
+        if (t.boss) { n = n > 0 ? Math.Min(n, 1) : Math.Max(n, -1); }
+        int d = dir;
+        if (n < 0) { d = Dir.Opp(dir); n = -n; }
+        int dx = Dir.Dx(d); int dy = Dir.Dy(d);
+        for (int k = 0; k < n; k = k + 1) {
+            int nx = t.x + dx; int ny = t.y + dy;
+            if (!Battle.InB(nx, ny) || this.T(nx, ny) == TRock) {
+                this.Ev(BEvent.Impact, t, t.x, t.y, 0, "撞");
+                this.Hurt(t, this.ImpactDamage(src), true, src);
+                return;
+            }
+            Unit o = this.At(nx, ny);
+            if (o != null) {
+                if (o == src) { return; }
+                this.Ev(BEvent.Impact, t, nx, ny, 0, "撞");
+                int idmg = this.ImpactDamage(src);
+                this.Hurt(t, idmg, true, src);
+                this.Hurt(o, idmg, true, src);
+                return;
+            }
+            if (this.T(nx, ny) == TCliff) {
+                if (t.hero) {
+                    this.Ev(BEvent.Impact, t, t.x, t.y, 0, "崖");
+                    this.Hurt(t, 3, true, src);
+                    return;
+                }
+                if (!t.boss) {
+                    t.x = nx; t.y = ny;
+                    this.Ev(BEvent.Move, t, nx, ny, 1, null);
+                    this.Ev(BEvent.Text, t, nx, ny, 0, "坠崖");
+                    this.Kill(t, src);
+                    return;
+                }
+                return;
+            }
+            t.x = nx; t.y = ny;
+            this.Ev(BEvent.Move, t, nx, ny, 1, null);
+        }
+    }
+
+    // 执行一招：src 从当前位置出招，c 为落点
+    public void Apply(Unit src, int skill, Choice c) {
+        SkillDef s = Defs.Skill(skill);
+        int pat = this.PatOf(src, skill);
+        int dir = c.dir;
+        int push = this.PushOf(src, skill);
+        this.Ev(BEvent.Attack, src, c.ax, c.ay, skill, s.name);
+        if (pat == Pat.Summon) { this.Summon(src); return; }
+        if (pat == Pat.Charge) {
+            // 先冲到阻挡物前
+            int last = -1;
+            for (int i = 0; i < c.path.Count; i = i + 1) {
+                int t = c.path[i];
+                if (this.At(t % N, t / N) == null) { last = t; } else { break; }
+            }
+            if (last >= 0) {
+                src.x = last % N; src.y = last / N;
+                this.Ev(BEvent.Move, src, src.x, src.y, 2, null);
+            }
+        }
+        // 先收集目标，避免击退后重复命中
+        List<Unit> targets = new List<Unit>();
+        for (int i = 0; i < c.tiles.Count; i = i + 1) {
+            int t = c.tiles[i];
+            Unit o = this.At(t % N, t / N);
+            if (o == null || targets.Contains(o)) { continue; }
+            if (src.hero) {
+                bool friendly = s.heal > 0 || (s.guardGain > 0 && s.dmg == 0);
+                if (friendly != o.hero) { continue; }
+            } else if (o == src && s.guardGain == 0) { continue; }
+            targets.Add(o);
+        }
+        bool flankable = pat != Pat.Point && pat != Pat.PointPlus && pat != Pat.Around4 && pat != Pat.Around8;
+        int cx = pat == Pat.PointPlus ? c.ax : src.x;
+        int cy = pat == Pat.PointPlus ? c.ay : src.y;
+        // 伤害
+        List<int> pushDirs = new List<int>();
+        for (int i = 0; i < targets.Count; i = i + 1) {
+            Unit o = targets[i];
+            int pd = dir;
+            if (pat == Pat.Around4 || pat == Pat.Around8 || pat == Pat.PointPlus) {
+                pd = (o.x == cx && o.y == cy) ? -1 : Dir.Of(o.x - cx, o.y - cy);
+            }
+            pushDirs.Add(pd);
+            if (s.dmg > 0) {
+                int dmg = src.hero ? this.HeroDamage(src, skill, o, dir, flankable) : this.EnemyDamage(src, skill);
+                if (src.hero && flankable && this.IsFlank(src, o, dir)) { this.Ev(BEvent.Text, o, o.x, o.y, 0, "夹击"); }
+                else if (src.hero && this.ComboCount(src, o) > 0) { this.Ev(BEvent.Text, o, o.x, o.y, 0, "合击"); }
+                this.Hurt(o, dmg, false, src);
+            }
+            if (!o.alive) { continue; }
+            if (s.poison > 0) { o.poison = o.poison + s.poison; this.Ev(BEvent.Text, o, o.x, o.y, s.poison, "中毒"); }
+            if (s.stun && !o.hero) { o.stunned = true; o.hasIntent = false; this.Ev(BEvent.Text, o, o.x, o.y, 0, "眩晕"); }
+            if (s.drainQi > 0 && o.hero) { o.qi = Math.Max(0, o.qi - s.drainQi); this.Ev(BEvent.Text, o, o.x, o.y, 0, "内力 -" + S.I(s.drainQi)); }
+            if (s.heal > 0) { this.HealUnit(o, s.heal); }
+            if (s.guardGain > 0) { o.guard = o.guard + s.guardGain; this.Ev(BEvent.Guard, o, o.x, o.y, s.guardGain, null); }
+        }
+        if (push != 0) {
+            for (int i = 0; i < targets.Count; i = i + 1) {
+                Unit o = targets[i];
+                if (!o.alive || pushDirs[i] < 0 || o == src) { continue; }
+                this.Push(o, pushDirs[i], push, src);
+            }
+        }
+    }
+
+    void Summon(Unit src) {
+        int made = 0;
+        for (int yy = -1; yy <= 1 && made < 2; yy = yy + 1) {
+            for (int xx = -1; xx <= 1 && made < 2; xx = xx + 1) {
+                int x = src.x + xx; int y = src.y + yy;
+                if ((xx != 0 || yy != 0) && this.Free(x, y) && this.T(x, y) != TBamboo) {
+                    Unit u = this.AddEnemy(0, x, y);
+                    this.Ev(BEvent.Spawn, u, x, y, 0, null);
+                    made = made + 1;
+                }
+            }
+        }
+    }
+
+    // 侠客出招
+    public bool HeroAct(Unit u, int skill, Choice c) {
+        if (!this.CanUse(u, skill)) { return false; }
+        SkillDef s = Defs.Skill(skill);
+        u.qi = u.qi - s.cost;
+        if (c.ax != u.x || c.ay != u.y) { u.facing = Dir.Of(c.ax - u.x, c.ay - u.y); }
+        this.Apply(u, skill, c);
+        u.acted = true;
+        if (s.moveAfter) { u.moved = false; } else { u.moved = true; }
+        this.CheckEnd();
+        return true;
+    }
+
+    // ---------- 敌方 ----------
+    public Choice IntentChoice(Unit e) {
+        Choice c = new Choice();
+        if (!e.hasIntent) { return c; }
+        this.Area(e, e.iSkill, e.x, e.y, e.iDir, e.x + e.iox, e.y + e.ioy, c);
+        c.ax = e.x + e.iox; c.ay = e.y + e.ioy;
+        if (Defs.Skill(e.iSkill).pat != Pat.Point && Defs.Skill(e.iSkill).pat != Pat.PointPlus && c.tiles.Count > 0) {
+            c.ax = c.tiles[0] % N; c.ay = c.tiles[0] / N;
+        }
+        return c;
+    }
+
+    public void EndPlayerTurn() {
+        if (this.phase != PPlayer) { return; }
+        this.phase = PEnemy;
+        this.resolveIdx = 0;
+        for (int i = 0; i < this.units.Count; i = i + 1) {
+            Unit u = this.units[i];
+            if (u.alive && !u.hero) {
+                u.guard = 0;
+                if (u.poison > 0) {
+                    this.Ev(BEvent.Text, u, u.x, u.y, 0, "毒发");
+                    this.Hurt(u, u.poison, true, null);
+                    u.poison = u.poison - 1;
+                }
+            }
+        }
+        this.CheckEnd();
+    }
+
+    // 结算下一个敌人的出招；返回 false 表示敌方阶段结束（已进入下一回合或战斗结束）
+    public bool EnemyStep() {
+        if (this.phase != PEnemy) { return false; }
+        while (this.resolveIdx < this.units.Count) {
+            Unit e = this.units[this.resolveIdx];
+            this.resolveIdx = this.resolveIdx + 1;
+            if (!e.alive || e.hero) { continue; }
+            if (!e.hasIntent) { e.stunned = false; continue; }
+            Choice c = this.IntentChoice(e);
+            e.hasIntent = false;
+            this.Apply(e, e.iSkill, c);
+            this.CheckEnd();
+            if (this.phase != PEnemy) { return false; }
+            return true;
+        }
+        this.FinishEnemyPhase();
+        return false;
+    }
+
+    public void RunEnemyPhase() {
+        int guard = 0;
+        while (this.EnemyStep() && guard < 200) { guard = guard + 1; }
+    }
+
+    void FinishEnemyPhase() {
+        // 援军落地
+        for (int i = 0; i < this.waves.Count; i = i + 1) {
+            Wave w = this.waves[i];
+            if (w.done || !w.marked || w.round != this.round) { continue; }
+            w.done = true;
+            Unit o = this.At(w.mx, w.my);
+            if (o != null) {
+                this.Ev(BEvent.Text, o, w.mx, w.my, 0, "截住援军");
+                this.Hurt(o, 1, true, null);
+                continue;
+            }
+            Unit u = this.AddEnemy(w.kind, w.mx, w.my);
+            this.Ev(BEvent.Spawn, u, w.mx, w.my, 0, null);
+        }
+        for (int i = 0; i < this.units.Count; i = i + 1) { this.units[i].stunned = false; }
+        this.CheckEnd();
+        if (this.phase != PEnemy) { return; }
+        this.round = this.round + 1;
+        this.MarkWaves();
+        this.DeclareAll();
+        this.StartPlayerTurn(false);
+    }
+
+    void MarkWaves() {
+        for (int i = 0; i < this.waves.Count; i = i + 1) {
+            Wave w = this.waves[i];
+            if (w.marked || w.done || w.round != this.round) { continue; }
+            // 在上方两排找空位
+            for (int tries = 0; tries < 40; tries = tries + 1) {
+                int x = this.rng.Range(N);
+                int y = this.rng.Range(2);
+                if (this.Free(x, y) && this.T(x, y) != TBamboo) { w.mx = x; w.my = y; w.marked = true; break; }
+            }
+            if (!w.marked) { w.done = true; }
+        }
+    }
+
+    void StartPlayerTurn(bool first) {
+        this.phase = PPlayer;
+        for (int i = 0; i < this.units.Count; i = i + 1) {
+            Unit u = this.units[i];
+            if (!u.alive || !u.hero) { continue; }
+            u.guard = this.mf[Defs.MIron] ? 1 : 0;
+            u.moved = false; u.acted = false; u.stillThisTurn = true;
+            if (!first) { u.qi = Math.Min(u.qiMax, u.qi + 1); }
+            if (u.poison > 0) {
+                this.Hurt(u, u.poison, true, null);
+                u.poison = u.poison - 1;
+            }
+        }
+        this.CheckEnd();
+    }
+
+    public void CheckEnd() {
+        if (this.phase == PWon || this.phase == PLost) { return; }
+        if (this.AliveCount(true) == 0) { this.phase = PLost; return; }
+        bool bossAlive = false;
+        bool anyBoss = false;
+        int enemies = 0;
+        for (int i = 0; i < this.units.Count; i = i + 1) {
+            Unit u = this.units[i];
+            if (u.boss) { anyBoss = true; if (u.alive) { bossAlive = true; } }
+            if (u.alive && !u.hero) { enemies = enemies + 1; }
+        }
+        if (anyBoss && !bossAlive) { this.phase = PWon; return; }
+        if (enemies > 0) { return; }
+        for (int i = 0; i < this.waves.Count; i = i + 1) { if (!this.waves[i].done) { return; } }
+        this.phase = PWon;
+    }
+
+    // ---------- 敌方 AI：移动 + 亮招 ----------
+    void DeclareAll() {
+        for (int i = 0; i < this.units.Count; i = i + 1) {
+            Unit e = this.units[i];
+            if (!e.alive || e.hero) { continue; }
+            this.Declare(e);
+        }
+    }
+
+    int[] HeroDistMap() {
+        int[] dist = new int[N * N];
+        for (int i = 0; i < N * N; i = i + 1) { dist[i] = 999; }
+        List<int> q = new List<int>();
+        for (int i = 0; i < this.units.Count; i = i + 1) {
+            Unit u = this.units[i];
+            if (u.alive && u.hero) { dist[u.y * N + u.x] = 0; q.Add(u.y * N + u.x); }
+        }
+        int head = 0;
+        while (head < q.Count) {
+            int cur = q[head]; head = head + 1;
+            for (int d = 0; d < 4; d = d + 1) {
+                int nx = cur % N + Dir.Dx(d); int ny = cur / N + Dir.Dy(d);
+                if (!this.Standable(nx, ny)) { continue; }
+                int ni = ny * N + nx;
+                if (dist[ni] <= dist[cur] + 1) { continue; }
+                dist[ni] = dist[cur] + 1;
+                q.Add(ni);
+            }
+        }
+        return dist;
+    }
+
+    int ScoreTiles(Unit e, Choice c, int dmg) {
+        int sc = 0;
+        for (int i = 0; i < c.tiles.Count; i = i + 1) {
+            int t = c.tiles[i];
+            Unit o = this.At(t % N, t / N);
+            if (o == null || o == e) { continue; }
+            if (o.hero) { sc = sc + 10 + dmg * 3 + (o.hp <= dmg ? 6 : 0); }
+            else { sc = sc - 6 - dmg; }
+        }
+        return sc;
+    }
+
+    void Declare(Unit e) {
+        EnemyDef d = Defs.Enemy(e.kind);
+        e.hasIntent = false;
+        e.guard = e.guard + d.guard;
+        if (d.guard > 0) { this.Ev(BEvent.Guard, e, e.x, e.y, d.guard, null); }
+        int skill = e.skills[0];
+        if (e.boss) {
+            skill = e.skills[(this.round - 1) % e.skills.Count];
+            if (skill == 55 && this.AliveCount(false) >= 5) { skill = e.skills[0]; }
+        }
+        SkillDef s = Defs.Skill(skill);
+        int[] hd = this.HeroDistMap();
+        List<int> reach = this.Reach(e);
+        int ox = e.x; int oy = e.y;
+        int bestScore = -99999; int bestT = e.y * N + e.x; int bestDir = e.facing; int bestTx = 0; int bestTy = 0;
+        bool bestHits = false;
+        int dmg = s.dmg;
+        for (int r = 0; r < reach.Count; r = r + 1) {
+            int t = reach[r];
+            int tx0 = t % N; int ty0 = t / N;
+            // 暂时挪过去计算
+            e.x = tx0; e.y = ty0;
+            int posBias = -hd[t] * 2;
+            if (d.ranged) { posBias = hd[t] >= 2 && hd[t] <= 4 ? 4 : -S.Abs(hd[t] - 3) * 2; }
+            if (this.T(tx0, ty0) == TBamboo) { posBias = posBias + 1; }
+            if (this.SpawnMarkAt(tx0, ty0, false)) { posBias = posBias - 50; }
+            if (s.pat == Pat.Summon) {
+                int sc0 = posBias;
+                if (sc0 > bestScore) { bestScore = sc0; bestT = t; bestHits = true; }
+                continue;
+            }
+            if (s.pat == Pat.Point || s.pat == Pat.PointPlus) {
+                for (int i = 0; i < this.units.Count; i = i + 1) {
+                    Unit h = this.units[i];
+                    if (!h.alive || !h.hero) { continue; }
+                    int md = S.Abs(h.x - tx0) + S.Abs(h.y - ty0);
+                    if (md > s.range || md < Math.Max(1, s.minRange)) { continue; }
+                    Choice c = new Choice();
+                    this.Area(e, skill, tx0, ty0, 0, h.x, h.y, c);
+                    int sc = this.ScoreTiles(e, c, dmg);
+                    if (sc > 0) { sc = sc * 10 + posBias; } else { sc = posBias - 100; }
+                    if (sc > bestScore) { bestScore = sc; bestT = t; bestDir = Dir.Of(h.x - tx0, h.y - ty0); bestTx = h.x - tx0; bestTy = h.y - ty0; bestHits = true; }
+                }
+            } else {
+                int dirs = Pat.Directional(s.pat) ? 4 : 1;
+                for (int dd = 0; dd < dirs; dd = dd + 1) {
+                    Choice c = new Choice();
+                    this.Area(e, skill, tx0, ty0, dd, 0, 0, c);
+                    int sc = this.ScoreTiles(e, c, dmg);
+                    if (sc > 0) { sc = sc * 10 + posBias; } else { sc = posBias - 100; }
+                    if (sc > bestScore) { bestScore = sc; bestT = t; bestDir = dd; bestTx = 0; bestTy = 0; bestHits = sc > -50; }
+                }
+            }
+        }
+        e.x = ox; e.y = oy;
+        int nx = bestT % N; int ny = bestT / N;
+        if (nx != e.x || ny != e.y) {
+            e.facing = Dir.Of(nx - e.x, ny - e.y);
+            e.x = nx; e.y = ny;
+            this.Ev(BEvent.Move, e, nx, ny, 0, null);
+        }
+        // 打不到人时：面朝最近的侠客亮招（谁走进来谁挨打）
+        if (bestScore <= -50 && s.pat != Pat.Summon) {
+            Unit near = null; int nd = 999;
+            for (int i = 0; i < this.units.Count; i = i + 1) {
+                Unit h = this.units[i];
+                if (!h.alive || !h.hero) { continue; }
+                int md = S.Abs(h.x - e.x) + S.Abs(h.y - e.y);
+                if (md < nd) { nd = md; near = h; }
+            }
+            if (near != null) {
+                bestDir = Dir.Of(near.x - e.x, near.y - e.y);
+                if (s.pat == Pat.Point || s.pat == Pat.PointPlus) {
+                    // 朝该方向的最大射程落点
+                    int k = Math.Min(s.range, Math.Max(s.minRange, nd));
+                    bestTx = Dir.Dx(bestDir) * k; bestTy = Dir.Dy(bestDir) * k;
+                    if (!Battle.InB(e.x + bestTx, e.y + bestTy)) { bestTx = 0; bestTy = 0; }
+                }
+            }
+        }
+        e.hasIntent = true;
+        e.iSkill = skill;
+        e.iDir = bestDir;
+        e.iox = bestTx; e.ioy = bestTy;
+        if (s.pat == Pat.Point || s.pat == Pat.PointPlus) {
+            if (bestTx == 0 && bestTy == 0) { e.hasIntent = false; }
+        }
+        if (Pat.Directional(s.pat)) { e.facing = bestDir; }
+    }
+
+    // ---------- 预测（给 AI 与界面） ----------
+    // 若现在结束回合，各意图将造成的伤害：返回给侠客的总伤害，enemyDmg 为误伤敌方的总量
+    public int PredictHeroDamage(out int enemyDmg, out int heroKills) {
+        int hd = 0; enemyDmg = 0; heroKills = 0;
+        for (int i = 0; i < this.units.Count; i = i + 1) {
+            Unit e = this.units[i];
+            if (!e.alive || e.hero || !e.hasIntent) { continue; }
+            Choice c = this.IntentChoice(e);
+            int dmg = this.EnemyDamage(e, e.iSkill);
+            SkillDef s = Defs.Skill(e.iSkill);
+            for (int k = 0; k < c.tiles.Count; k = k + 1) {
+                int t = c.tiles[k];
+                Unit o = this.At(t % N, t / N);
+                if (o == null || o == e) { continue; }
+                int d = Math.Max(0, dmg - o.guard);
+                if (o.hero) {
+                    hd = hd + d + s.drainQi;
+                    if (d >= o.hp) { heroKills = heroKills + 1; }
+                } else { enemyDmg = enemyDmg + d; }
+            }
+        }
+        return hd;
+    }
+}

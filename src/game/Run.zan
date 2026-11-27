@@ -1,0 +1,519 @@
+using System;
+using System.Collections.Generic;
+
+namespace Wx;
+
+// 队伍里的一名侠客（跨战斗持久）
+public class Hero {
+    public int def;
+    public int hp;
+    public int maxHp;
+    public List<int> skills;
+    public int weapon;
+    public int atkBonus;
+    public Hero(int def) {
+        HeroDef d = Defs.Hero(def);
+        this.def = def;
+        this.hp = d.hp;
+        this.maxHp = d.hp;
+        this.skills = new List<int>();
+        this.skills.Add(d.basic);
+        this.skills.Add(d.skill);
+        this.weapon = -1;
+    }
+    public string Name() { return Defs.Hero(this.def).name; }
+}
+
+public class MapNode {
+    public const int Fight = 0;
+    public const int Elite = 1;
+    public const int Event = 2;
+    public const int Shop = 3;
+    public const int Inn = 4;
+    public const int Boss = 5;
+    public int id;
+    public int layer;
+    public int col;
+    public int type;
+    public List<int> next;
+    public bool visited;
+    public MapNode() { this.next = new List<int>(); }
+    public static string TypeName(int t) {
+        if (t == Fight) { return "战"; }
+        if (t == Elite) { return "精"; }
+        if (t == Event) { return "奇"; }
+        if (t == Shop) { return "商"; }
+        if (t == Inn) { return "憩"; }
+        return "首";
+    }
+    public static string TypeLong(int t) {
+        if (t == Fight) { return "遭遇战"; }
+        if (t == Elite) { return "精英"; }
+        if (t == Event) { return "奇遇"; }
+        if (t == Shop) { return "集市"; }
+        if (t == Inn) { return "客栈"; }
+        return "首领";
+    }
+}
+
+public class RunState {
+    public const int Layers = 10;
+    public const int MaxParty = 4;
+    public const int MaxManuals = 6;
+    public const int MaxSkills = 4;
+
+    public int seed;
+    public int sect;
+    public Rng rng;
+    public List<Hero> party;
+    public List<int> manuals;
+    public int gold;
+    public List<MapNode> nodes;
+    public int cur;           // 当前节点 id，-1 = 起点
+    public bool over;
+    public bool won;
+    public string deathNode;
+    // 统计
+    public int battles;
+    public int rounds;
+    public int kills;
+    public int nodesDone;
+    // 当前节点的待处理内容
+    public List<Item> offer;
+    public int offerGold;
+    public List<Item> shop;
+    public List<bool> shopSold;
+    public int eventId;
+    public bool healBought;
+
+    public RunState(int seed, int sect) {
+        this.seed = seed;
+        this.sect = sect;
+        this.rng = new Rng(seed * 7 + 13);
+        this.party = new List<Hero>();
+        for (int i = 0; i < 10; i = i + 1) {
+            if (Defs.Hero(i).sect == sect) { this.party.Add(new Hero(i)); }
+        }
+        this.manuals = new List<int>();
+        this.gold = 20;
+        this.cur = -1;
+        this.offer = new List<Item>();
+        this.shop = new List<Item>();
+        this.shopSold = new List<bool>();
+        this.GenMap();
+    }
+
+    public bool Has(int manual) { return this.manuals.Contains(manual); }
+    public int Layer() { return this.cur < 0 ? -1 : this.nodes[this.cur].layer; }
+    public MapNode Node() { return this.cur < 0 ? null : this.nodes[this.cur]; }
+
+    // ---------- 地图 ----------
+    void GenMap() {
+        this.nodes = new List<MapNode>();
+        List<List<MapNode>> layers = new List<List<MapNode>>();
+        for (int L = 0; L < Layers; L = L + 1) {
+            List<MapNode> row = new List<MapNode>();
+            int count = 3;
+            if (L == 0) { count = 2; }
+            if (L == Layers - 1) { count = 1; }
+            if (L == 4 || L == 8) { count = 2; }
+            for (int c = 0; c < count; c = c + 1) {
+                MapNode n = new MapNode();
+                n.id = this.nodes.Count;
+                n.layer = L;
+                n.col = count == 1 ? 1 : (count == 2 ? c * 2 : c);
+                n.type = this.PickType(L, c, count);
+                this.nodes.Add(n);
+                row.Add(n);
+            }
+            layers.Add(row);
+        }
+        // 连线：每个节点至少一条出路，每个下层节点至少一条入路
+        for (int L = 0; L < Layers - 1; L = L + 1) {
+            List<MapNode> a = layers[L];
+            List<MapNode> b = layers[L + 1];
+            for (int i = 0; i < a.Count; i = i + 1) {
+                for (int j = 0; j < b.Count; j = j + 1) {
+                    if (S.Abs(a[i].col - b[j].col) <= 1) { a[i].next.Add(b[j].id); }
+                }
+                if (a[i].next.Count == 0) { a[i].next.Add(b[0].id); }
+            }
+            for (int j = 0; j < b.Count; j = j + 1) {
+                bool has = false;
+                for (int i = 0; i < a.Count; i = i + 1) { if (a[i].next.Contains(b[j].id)) { has = true; } }
+                if (!has) { a[0].next.Add(b[j].id); }
+            }
+        }
+    }
+
+    int PickType(int L, int c, int count) {
+        if (L == 0) { return MapNode.Fight; }
+        if (L == Layers - 1) { return MapNode.Boss; }
+        if (L == 8) { return c == 0 ? MapNode.Inn : MapNode.Shop; }
+        if (L == 4) { return c == 0 ? MapNode.Elite : MapNode.Inn; }
+        int r = this.rng.Range(100);
+        if (L == 1) { return r < 65 ? MapNode.Fight : MapNode.Event; }
+        if (L == 2) { return r < 45 ? MapNode.Fight : (r < 75 ? MapNode.Event : MapNode.Shop); }
+        if (L == 3) { return r < 50 ? MapNode.Fight : (r < 75 ? MapNode.Event : MapNode.Elite); }
+        if (L == 5) { return r < 45 ? MapNode.Fight : (r < 70 ? MapNode.Shop : MapNode.Event); }
+        if (L == 6) { return r < 40 ? MapNode.Fight : (r < 70 ? MapNode.Elite : MapNode.Event); }
+        return r < 55 ? MapNode.Fight : (r < 80 ? MapNode.Event : MapNode.Elite);
+    }
+
+    public List<int> Available() {
+        List<int> r = new List<int>();
+        if (this.over) { return r; }
+        if (this.cur < 0) {
+            for (int i = 0; i < this.nodes.Count; i = i + 1) { if (this.nodes[i].layer == 0) { r.Add(i); } }
+            return r;
+        }
+        return this.nodes[this.cur].next;
+    }
+
+    // 走到节点；返回节点类型。战斗类节点由调用方随后 MakeBattle。
+    public int Enter(int id) {
+        this.cur = id;
+        MapNode n = this.nodes[id];
+        n.visited = true;
+        this.nodesDone = this.nodesDone + 1;
+        if (n.type == MapNode.Shop) { this.MakeShop(); }
+        if (n.type == MapNode.Event) { this.eventId = this.rng.Range(EventCount); }
+        return n.type;
+    }
+
+    // ---------- 战斗 ----------
+    public Battle MakeBattle(int type) {
+        Battle b = new Battle();
+        b.rng = new Rng(this.rng.Next() + 1);
+        int L = Math.Max(0, this.Layer());
+        b.hpScalePct = 100 + L * 6;
+        for (int i = 0; i < Defs.ManualCount; i = i + 1) { b.mf[i] = this.Has(i); }
+        this.GenTerrain(b);
+        // 侠客
+        int[] hx = new int[] { 2, 5, 3, 4 };
+        for (int i = 0; i < this.party.Count; i = i + 1) {
+            Hero h = this.party[i];
+            int x = hx[i]; int y = 7 - (i % 2);
+            this.ClearTile(b, x, y);
+            Unit u = b.AddHero(h.def, i, x, y);
+            HeroDef d = Defs.Hero(h.def);
+            u.hp = Math.Max(1, h.hp); u.maxHp = h.maxHp;
+            u.qiMax = d.qiMax + (h.weapon == Defs.WFlute ? 1 : 0);
+            u.qi = (this.Has(Defs.MFullQi) || h.weapon == Defs.WFlute) ? u.qiMax : 1;
+            u.move = d.move;
+            u.skills = h.skills; u.weapon = h.weapon; u.atkBonus = h.atkBonus;
+        }
+        // 敌人
+        List<int> foes = new List<int>();
+        int waves = 0;
+        List<int> tierA = new List<int>(); tierA.Add(0); tierA.Add(1); tierA.Add(2); tierA.Add(3); tierA.Add(5);
+        List<int> tierB = new List<int>(); for (int i = 0; i <= 10; i = i + 1) { tierB.Add(i); }
+        if (type == MapNode.Boss) {
+            b.bossFight = true;
+            foes.Add(14); foes.Add(0); foes.Add(2); foes.Add(9);
+        } else if (type == MapNode.Elite) {
+            foes.Add(11 + this.rng.Range(3));
+            foes.Add(tierB[this.rng.Range(tierB.Count)]);
+            foes.Add(tierA[this.rng.Range(tierA.Count)]);
+            waves = 1;
+        } else {
+            int n = L <= 1 ? 3 : 4;
+            List<int> pool = L <= 2 ? tierA : tierB;
+            for (int i = 0; i < n; i = i + 1) { foes.Add(pool[this.rng.Range(pool.Count)]); }
+            if (L >= 2) { waves = 1; }
+            if (L >= 6) { waves = 2; }
+            if (type == -1) { waves = 0; }   // 奇遇里的小冲突
+        }
+        for (int i = 0; i < foes.Count; i = i + 1) {
+            int x = 0; int y = 0;
+            for (int tries = 0; tries < 60; tries = tries + 1) {
+                x = this.rng.Range(Battle.N);
+                y = this.rng.Range(3);
+                if (foes[i] == 14) { x = 3 + this.rng.Range(2); y = 1; }
+                if (b.Free(x, y)) { break; }
+            }
+            this.ClearTile(b, x, y);
+            b.AddEnemy(foes[i], x, y);
+        }
+        for (int i = 0; i < waves; i = i + 1) {
+            Wave w = new Wave();
+            w.round = 2 + i;
+            List<int> pool = L <= 2 ? tierA : tierB;
+            w.kind = pool[this.rng.Range(pool.Count)];
+            b.waves.Add(w);
+        }
+        if (type == MapNode.Boss) {
+            for (int i = 0; i < 2; i = i + 1) { Wave w = new Wave(); w.round = 3 + i * 2; w.kind = 2 + i * 4; b.waves.Add(w); }
+        }
+        b.Begin();
+        return b;
+    }
+
+    void ClearTile(Battle b, int x, int y) { b.terrain[y * Battle.N + x] = Battle.TFloor; }
+
+    void GenTerrain(Battle b) {
+        int[] t = new int[Battle.N * Battle.N];
+        b.terrain = t;
+        int rocks = 4 + this.rng.Range(4);
+        int bamboo = 3 + this.rng.Range(4);
+        int cliffs = this.rng.Range(3);
+        for (int i = 0; i < rocks; i = i + 1) { this.Place(t, Battle.TRock, 1, 6); }
+        for (int i = 0; i < bamboo; i = i + 1) { this.Place(t, Battle.TBamboo, 0, 7); }
+        for (int i = 0; i < cliffs; i = i + 1) {
+            // 悬崖贴着边缘
+            int side = this.rng.Range(2);
+            int y = 2 + this.rng.Range(4);
+            int x = side == 0 ? 0 : Battle.N - 1;
+            t[y * Battle.N + x] = Battle.TCliff;
+            if (this.rng.Range(2) == 0 && y + 1 < 6) { t[(y + 1) * Battle.N + x] = Battle.TCliff; }
+        }
+    }
+    void Place(int[] t, int kind, int y0, int y1) {
+        for (int tries = 0; tries < 20; tries = tries + 1) {
+            int x = this.rng.Range(Battle.N);
+            int y = y0 + this.rng.Range(y1 - y0 + 1);
+            if (t[y * Battle.N + x] == Battle.TFloor) { t[y * Battle.N + x] = kind; return; }
+        }
+    }
+
+    // 战斗结束：写回气血、发奖励
+    public void FinishBattle(Battle b, int type) {
+        this.battles = this.battles + 1;
+        this.rounds = this.rounds + b.round;
+        this.kills = this.kills + b.kills;
+        bool won = b.phase == Battle.PWon;
+        for (int i = 0; i < b.units.Count; i = i + 1) {
+            Unit u = b.units[i];
+            if (!u.hero) { continue; }
+            Hero h = this.party[u.slot];
+            h.hp = u.alive ? u.hp : 1;
+            if (won && this.Has(Defs.MRecover)) { h.hp = Math.Min(h.maxHp, h.hp + 3); }
+        }
+        this.offer = new List<Item>();
+        this.offerGold = 0;
+        if (!won) {
+            this.over = true;
+            this.won = false;
+            this.deathNode = MapNode.TypeLong(type) + "（第 " + S.I(this.Layer() + 1) + " 站）";
+            return;
+        }
+        if (type == MapNode.Boss) { this.over = true; this.won = true; return; }
+        int g = type == MapNode.Elite ? 32 : (type == -1 ? 8 : 12 + this.rng.Range(7));
+        if (this.Has(Defs.MGold)) { g = g * 3 / 2; }
+        this.offerGold = g;
+        this.gold = this.gold + g;
+        int n = type == -1 ? 0 : 3;
+        this.offer = this.RandomItems(n, type == MapNode.Elite);
+    }
+
+    public List<Item> RandomItems(int n, bool rare) {
+        List<Item> res = new List<Item>();
+        int guard = 0;
+        while (res.Count < n && guard < 200) {
+            guard = guard + 1;
+            int ty = this.rng.Range(3);
+            if (rare && res.Count == 0) { ty = 1 + this.rng.Range(2); }
+            Item it = null;
+            if (ty == 0) {
+                List<int> ls = Defs.LearnableSkills();
+                it = new Item(0, ls[this.rng.Range(ls.Count)]);
+            } else if (ty == 1) {
+                it = new Item(1, this.rng.Range(Defs.WeaponCount));
+            } else {
+                int m = this.rng.Range(Defs.ManualCount);
+                if (this.Has(m)) { continue; }
+                it = new Item(2, m);
+            }
+            bool dup = false;
+            for (int i = 0; i < res.Count; i = i + 1) { if (res[i].Same(it)) { dup = true; } }
+            if (!dup) { res.Add(it); }
+        }
+        return res;
+    }
+
+    // 是否可以给某侠客（type 0/1 需要侠客，type 2 不需要）
+    public bool CanTake(Item it, int heroIdx) {
+        if (it.type == 2) { return this.manuals.Count < MaxManuals && !this.Has(it.id); }
+        if (heroIdx < 0 || heroIdx >= this.party.Count) { return false; }
+        Hero h = this.party[heroIdx];
+        if (it.type == 0) { return h.skills.Count < MaxSkills && !h.skills.Contains(it.id); }
+        return h.weapon != it.id;
+    }
+
+    public bool Take(Item it, int heroIdx) {
+        if (!this.CanTake(it, heroIdx)) { return false; }
+        if (it.type == 2) { this.manuals.Add(it.id); return true; }
+        Hero h = this.party[heroIdx];
+        if (it.type == 0) { h.skills.Add(it.id); return true; }
+        if (h.weapon == Defs.WArmor) { h.maxHp = h.maxHp - 5; h.hp = Math.Min(h.hp, h.maxHp); }
+        h.weapon = it.id;
+        if (it.id == Defs.WArmor) { h.maxHp = h.maxHp + 5; h.hp = h.hp + 5; }
+        return true;
+    }
+
+    // 秘籍满了时，忘掉一招（不能忘普攻）
+    public bool Forget(int heroIdx, int skillIdx) {
+        Hero h = this.party[heroIdx];
+        if (skillIdx <= 0 || skillIdx >= h.skills.Count) { return false; }
+        h.skills.RemoveAt(skillIdx);
+        return true;
+    }
+
+    // ---------- 集市 ----------
+    void MakeShop() {
+        this.shop = this.RandomItems(5, false);
+        this.shopSold = new List<bool>();
+        for (int i = 0; i < this.shop.Count; i = i + 1) { this.shopSold.Add(false); }
+        this.healBought = false;
+    }
+    public const int HealPrice = 15;
+    public bool Buy(int i, int heroIdx) {
+        if (i < 0 || i >= this.shop.Count || this.shopSold[i]) { return false; }
+        Item it = this.shop[i];
+        if (this.gold < it.Price() || !this.CanTake(it, heroIdx)) { return false; }
+        this.gold = this.gold - it.Price();
+        this.Take(it, heroIdx);
+        this.shopSold[i] = true;
+        return true;
+    }
+    public bool BuyHeal() {
+        if (this.healBought || this.gold < HealPrice) { return false; }
+        this.gold = this.gold - HealPrice;
+        this.healBought = true;
+        for (int i = 0; i < this.party.Count; i = i + 1) { Hero h = this.party[i]; h.hp = Math.Min(h.maxHp, h.hp + 6); }
+        return true;
+    }
+
+    // ---------- 客栈 ----------
+    public void Rest() {
+        for (int i = 0; i < this.party.Count; i = i + 1) {
+            Hero h = this.party[i];
+            h.hp = Math.Min(h.maxHp, h.hp + (h.maxHp * 2 + 4) / 5);
+        }
+    }
+    public void Train(int heroIdx) {
+        Hero h = this.party[heroIdx];
+        h.atkBonus = h.atkBonus + 1;
+        h.maxHp = h.maxHp + 2;
+        h.hp = h.hp + 2;
+    }
+
+    // ---------- 奇遇 ----------
+    public const int EventCount = 6;
+    public string EventTitle() {
+        string[] t = new string[] { "落难侠客", "山间古洞", "路边赌摊", "采药老人", "无字残碑", "拦路小贼" };
+        return t[this.eventId];
+    }
+    public string EventText() {
+        int e = this.eventId;
+        if (e == 0) { return "林间躺着一名负伤的游侠，腰间佩刀尚在。他说：若肯带他一程，愿以刀相报。"; }
+        if (e == 1) { return "山壁上一个黑黢黢的洞口，隐约可见石壁上刻着招式图谱。洞里有机关的味道。"; }
+        if (e == 2) { return "树下摆着一张赌桌，庄家晃着骰盅：二十两押大小，赢了翻倍还多。"; }
+        if (e == 3) { return "一位采药老人背着竹篓，说他的草药能续筋接骨，只收些药钱。"; }
+        if (e == 4) { return "一块残碑上没有字，以掌抚之却有内息流转。参悟它要付出代价。"; }
+        return "三个毛贼拦在路中，嚷着要买路钱。";
+    }
+    public List<string> EventOptions() {
+        List<string> o = new List<string>();
+        int e = this.eventId;
+        if (e == 0) {
+            if (this.party.Count < MaxParty) { o.Add("带上他（游侠「无名」入队）"); } else { o.Add("给他些伤药（他回赠 25 两）"); }
+            o.Add("视而不见");
+        } else if (e == 1) {
+            o.Add("让气血最多的人进去（−5 气血，得一本秘籍）");
+            o.Add("离开");
+        } else if (e == 2) {
+            o.Add("押二十两（一半机会得五十两）");
+            o.Add("不赌");
+        } else if (e == 3) {
+            o.Add("买药（15 两，全队回 8 气血）");
+            o.Add("讨一服（气血最少的人回 4）");
+        } else if (e == 4) {
+            o.Add("参悟（全队气血上限 −2，得一门心法）");
+            o.Add("离开");
+        } else {
+            o.Add("动手（小规模战斗）");
+            o.Add("给 15 两");
+        }
+        return o;
+    }
+    public bool EventOptionOk(int opt) {
+        int e = this.eventId;
+        if (e == 2 && opt == 0) { return this.gold >= 20; }
+        if (e == 3 && opt == 0) { return this.gold >= 15; }
+        if (e == 5 && opt == 1) { return this.gold >= 15; }
+        if (e == 4 && opt == 0) { return this.manuals.Count < MaxManuals; }
+        return true;
+    }
+    // 返回结果文字；若需要战斗返回 "FIGHT"
+    public string ResolveEvent(int opt) {
+        int e = this.eventId;
+        this.offer = new List<Item>();
+        if (!this.EventOptionOk(opt)) { return "囊中羞涩。"; }
+        if (e == 0) {
+            if (opt == 1) { return "你们继续赶路。"; }
+            if (this.party.Count < MaxParty) {
+                Hero h = new Hero(9);
+                h.hp = h.maxHp - 4;
+                this.party.Add(h);
+                return "无名抱拳：此刀从此为诸位所用。";
+            }
+            this.gold = this.gold + 25;
+            return "游侠留下一袋碎银，飘然而去。";
+        }
+        if (e == 1) {
+            if (opt == 1) { return "你们没有冒险。"; }
+            int best = 0;
+            for (int i = 1; i < this.party.Count; i = i + 1) { if (this.party[i].hp > this.party[best].hp) { best = i; } }
+            Hero h = this.party[best];
+            h.hp = Math.Max(1, h.hp - 5);
+            List<int> ls = Defs.LearnableSkills();
+            this.offer.Add(new Item(0, ls[this.rng.Range(ls.Count)]));
+            return h.Name() + "带着伤出来，手里攥着一卷图谱。";
+        }
+        if (e == 2) {
+            if (opt == 1) { return "你们摇摇头走开了。"; }
+            this.gold = this.gold - 20;
+            if (this.rng.Range(2) == 0) { this.gold = this.gold + 50; return "开大！赢了五十两。"; }
+            return "开小。二十两打了水漂。";
+        }
+        if (e == 3) {
+            if (opt == 0) {
+                this.gold = this.gold - 15;
+                for (int i = 0; i < this.party.Count; i = i + 1) { Hero h = this.party[i]; h.hp = Math.Min(h.maxHp, h.hp + 8); }
+                return "药香满口，伤势好了大半。";
+            }
+            int lo = 0;
+            for (int i = 1; i < this.party.Count; i = i + 1) { if (this.party[i].hp < this.party[lo].hp) { lo = i; } }
+            Hero w = this.party[lo];
+            w.hp = Math.Min(w.maxHp, w.hp + 4);
+            return "老人塞给" + w.Name() + "一把草药。";
+        }
+        if (e == 4) {
+            if (opt == 1) { return "残碑无言。"; }
+            for (int i = 0; i < this.party.Count; i = i + 1) {
+                Hero h = this.party[i];
+                h.maxHp = Math.Max(4, h.maxHp - 2);
+                h.hp = Math.Min(h.hp, h.maxHp);
+            }
+            for (int tries = 0; tries < 30; tries = tries + 1) {
+                int m = this.rng.Range(Defs.ManualCount);
+                if (!this.Has(m)) { this.offer.Add(new Item(2, m)); break; }
+            }
+            return "内息翻涌，一门心法烙进了脑海。";
+        }
+        if (opt == 1) { this.gold = this.gold - 15; return "毛贼掂着银子让开了路。"; }
+        return "FIGHT";
+    }
+
+    public int TotalHp() {
+        int s = 0;
+        for (int i = 0; i < this.party.Count; i = i + 1) { s = s + this.party[i].hp; }
+        return s;
+    }
+    public int TotalMaxHp() {
+        int s = 0;
+        for (int i = 0; i < this.party.Count; i = i + 1) { s = s + this.party[i].maxHp; }
+        return s;
+    }
+}

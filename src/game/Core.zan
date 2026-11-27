@@ -1,0 +1,44 @@
+using System;
+using System.Collections.Generic;
+
+namespace Wx;
+
+// 可复现随机数（xorshift32）。同一种子 → 同一局。
+public class Rng {
+    public int state;
+    public Rng(int seed) {
+        this.state = seed;
+        if (this.state == 0) { this.state = 0x2545F491; }
+    }
+    public int Next() {
+        int x = this.state;
+        x = x ^ (x << 13);
+        x = x ^ ((x >> 17) & 0x7FFF);
+        x = x ^ (x << 5);
+        this.state = x;
+        return x & 0x7FFFFFFF;
+    }
+    // [0, n)
+    public int Range(int n) {
+        if (n <= 1) { return 0; }
+        return this.Next() % n;
+    }
+    public double Unit() { return (double)(this.Next() % 1000000) / 1000000.0; }
+}
+
+// 方向：0 上(y-1) 1 右(x+1) 2 下(y+1) 3 左(x-1)
+public class Dir {
+    public static int Dx(int d) { if (d == 1) { return 1; } if (d == 3) { return -1; } return 0; }
+    public static int Dy(int d) { if (d == 0) { return -1; } if (d == 2) { return 1; } return 0; }
+    public static int Opp(int d) { return (d + 2) % 4; }
+    // (dx,dy) 的主方向
+    public static int Of(int dx, int dy) {
+        if (S.Abs(dx) >= S.Abs(dy)) { return dx >= 0 ? 1 : 3; }
+        return dy >= 0 ? 2 : 0;
+    }
+}
+
+public class S {
+    public static string I(int v) { return Convert.ToString(v); }
+    public static int Abs(int v) { return v < 0 ? -v : v; }
+}
