@@ -1,0 +1,33 @@
+using System;
+using System.Collections.Generic;
+using Wx;
+public class Dbg {
+    public static void Main() {
+        RunState run = new RunState(77, 1);
+        run.cur = 12;
+        Battle b = run.MakeBattle(MapNode.Elite);
+        // 替换成铁塔
+        for (int i = 0; i < b.units.Count; i = i + 1) { if (!b.units[i].hero) { b.units[i].alive = false; } }
+        Unit t = b.AddEnemy(12, 3, 1);
+        b.waves.Clear();
+        b.quiet = true;
+        b.phase = Battle.PEnemy; b.resolveIdx = 999; b.round = 0;
+        b.RunEnemyPhase();
+        for (int r = 0; r < 14 && b.phase != Battle.PWon && b.phase != Battle.PLost; r = r + 1) {
+            int guard = 0;
+            while (b.phase == Battle.PPlayer && guard < 8 && Bot.Step(b)) { guard = guard + 1; }
+            string s = "R" + S.I(b.round) + " ";
+            for (int i = 0; i < b.units.Count; i = i + 1) {
+                Unit u = b.units[i];
+                if (!u.alive) { continue; }
+                s = s + u.Name() + "(" + S.I(u.x) + "," + S.I(u.y) + " hp" + S.I(u.hp) + " g" + S.I(u.guard) + (u.hasIntent ? " i" + Defs.Skill(u.iSkill).name : "") + ") ";
+            }
+            Console.WriteLine(s);
+            if (b.phase == Battle.PPlayer) { b.EndPlayerTurn(); }
+            b.RunEnemyPhase();
+        }
+        string tr = "";
+        for (int y = 0; y < 8; y = y + 1) { for (int x = 0; x < 8; x = x + 1) { tr = tr + S.I(b.terrain[y * 8 + x]); } tr = tr + "\n"; }
+        Console.WriteLine(tr);
+    }
+}

@@ -1,0 +1,37 @@
+using System;
+using System.Collections.Generic;
+using Wx;
+
+// 平衡仿真：机器人按门派各打 N 局，统计胜率、回合数、死亡节点。
+public class Sim {
+    public static void Main() {
+        int runs = 40;
+        string env = Environment.GetEnvironmentVariable("WX_SIM_RUNS");
+        if (env != null && env != "") { runs = Convert.ToInt32(env); }
+        int allWins = 0; int allRuns = 0;
+        for (int sect = 0; sect < Defs.SectCount; sect = sect + 1) {
+            int wins = 0; int battles = 0; int rounds = 0; int nodes = 0;
+            int[] deathLayer = new int[12];
+            int hpAtEnd = 0; int maxAtEnd = 0;
+            int partyFour = 0;
+            for (int k = 0; k < runs; k = k + 1) {
+                RunState r = Bot.PlayRun(5000 + k * 7919 + sect * 131, sect, false);
+                if (r.won) { wins = wins + 1; hpAtEnd = hpAtEnd + r.TotalHp(); maxAtEnd = maxAtEnd + r.TotalMaxHp(); }
+                else { deathLayer[Math.Max(0, r.Layer())] = deathLayer[Math.Max(0, r.Layer())] + 1; }
+                battles = battles + r.battles; rounds = rounds + r.rounds; nodes = nodes + r.nodesDone;
+                if (r.timeouts > 0) { Console.WriteLine("  超时: " + r.lastFoes); }
+                if (r.party.Count == 4) { partyFour = partyFour + 1; }
+            }
+            allWins = allWins + wins; allRuns = allRuns + runs;
+            Console.WriteLine("== " + Defs.SectName(sect) + " ==");
+            Console.WriteLine("  胜率 " + S.I(wins * 100 / runs) + "%  (" + S.I(wins) + "/" + S.I(runs) + ")");
+            Console.WriteLine("  平均每场回合 " + Convert.ToString((double)rounds / Math.Max(1, battles)).Substring(0, 3) + "  每局战斗 " + S.I(battles / runs) + "  每局节点 " + S.I(nodes / runs));
+            if (wins > 0) { Console.WriteLine("  通关时剩余气血 " + S.I(hpAtEnd * 100 / Math.Max(1, maxAtEnd)) + "%"); }
+            Console.WriteLine("  四人小队局数 " + S.I(partyFour));
+            string d = "  死亡层分布:";
+            for (int i = 0; i < 10; i = i + 1) { d = d + " " + S.I(i + 1) + ":" + S.I(deathLayer[i]); }
+            Console.WriteLine(d);
+        }
+        Console.WriteLine("总胜率 " + S.I(allWins * 100 / allRuns) + "%");
+    }
+}

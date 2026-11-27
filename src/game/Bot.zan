@@ -40,7 +40,7 @@ public class Bot {
             } else {
                 if (!u.alive) { sc = sc + (u.boss ? 400 : 9 + u.tier * 3); continue; }
                 double w = u.boss ? 2.5 : 1.0;
-                sc = sc - u.hp * w - u.guard * 0.3;
+                sc = sc - u.hp * w - u.guard * 0.9;
                 if (u.stunned) { sc = sc + 1; }
                 if (u.poison > 0) { sc = sc + u.poison * 0.6; }
             }
@@ -225,7 +225,10 @@ public class Bot {
             if (type == MapNode.Fight || type == MapNode.Elite || type == MapNode.Boss) {
                 Battle b = run.MakeBattle(type);
                 b.quiet = true;
+                string foes = "";
+                for (int q = 0; q < b.units.Count; q = q + 1) { if (!b.units[q].hero) { foes = foes + Defs.Enemy(b.units[q].kind).name + " "; } }
                 bool won = Bot.Fight(b, 30);
+                if (b.round > 30) { run.timeouts = run.timeouts + 1; run.lastFoes = foes; }
                 run.FinishBattle(b, type);
                 if (verbose) {
                     Console.WriteLine("  [" + MapNode.TypeLong(type) + "] " + (won ? "胜" : "败") + " 回合 " + S.I(b.round) + " 队伍气血 " + S.I(run.TotalHp()) + "/" + S.I(run.TotalMaxHp()) + " 银 " + S.I(run.gold));

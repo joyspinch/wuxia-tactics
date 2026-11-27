@@ -33,6 +33,7 @@ public class Unit {
     public int iDir;
     public int iox;
     public int ioy;
+    public int iTarget;       // 锁定类招式的目标 uid
     public bool stunned;
     public int facing;
 
@@ -46,7 +47,7 @@ public class Unit {
         u.alive = this.alive; u.moved = this.moved; u.acted = this.acted; u.stillThisTurn = this.stillThisTurn;
         u.skills = this.skills; u.weapon = this.weapon; u.atkBonus = this.atkBonus;
         u.boss = this.boss; u.tier = this.tier; u.aura = this.aura;
-        u.hasIntent = this.hasIntent; u.iSkill = this.iSkill; u.iDir = this.iDir; u.iox = this.iox; u.ioy = this.ioy;
+        u.hasIntent = this.hasIntent; u.iSkill = this.iSkill; u.iDir = this.iDir; u.iox = this.iox; u.ioy = this.ioy; u.iTarget = this.iTarget;
         u.stunned = this.stunned; u.facing = this.facing;
         return u;
     }
@@ -91,6 +92,7 @@ public class Wave {
     public int my;
     public bool marked;
     public bool done;
+    public bool auto;      // 拖延惩罚的援军，不影响胜负判定
 }
 
 public class Battle {
@@ -119,6 +121,8 @@ public class Battle {
     public int kills;
     public int hpScalePct;
     public bool bossFight;
+    public int dmgBonus;
+    public const int StallRound = 7;
 
     public Battle() {
         this.terrain = new int[N * N];
@@ -137,14 +141,14 @@ public class Battle {
         for (int i = 0; i < this.waves.Count; i = i + 1) {
             Wave w = this.waves[i];
             Wave c = new Wave();
-            c.round = w.round; c.kind = w.kind; c.mx = w.mx; c.my = w.my; c.marked = w.marked; c.done = w.done;
+            c.round = w.round; c.kind = w.kind; c.mx = w.mx; c.my = w.my; c.marked = w.marked; c.done = w.done; c.auto = w.auto;
             b.waves.Add(c);
         }
         b.mf = this.mf;
         b.rng = new Rng(this.rng.state);
         b.round = this.round; b.phase = this.phase; b.resolveIdx = this.resolveIdx;
         b.quiet = true;
-        b.nextUid = this.nextUid; b.kills = this.kills; b.hpScalePct = this.hpScalePct; b.bossFight = this.bossFight;
+        b.nextUid = this.nextUid; b.kills = this.kills; b.hpScalePct = this.hpScalePct; b.bossFight = this.bossFight; b.dmgBonus = this.dmgBonus;
         return b;
     }
 
@@ -401,6 +405,9 @@ public class Battle {
     }
 
     // ---------- 伤害 ----------
+    // 久战力竭：第 7 回合起每回合开始全队掉血，第 10 回合起加倍
+    public int Fatigue() { return this.round >= StallRound + 3 ? 2 : (this.round >= StallRound ? 1 : 0); }
+
     public int ComboValue() { return this.mf[Defs.MCombo] ? 2 : 1; }
 
     // 侠客对某敌人的伤害预估
@@ -451,7 +458,7 @@ public class Battle {
             if (o.alive && !o.hero && o != e && o.aura > 0 && S.Abs(o.x - e.x) <= 1 && S.Abs(o.y - e.y) <= 1) { dmg = dmg + o.aura; }
         }
         if (e.Enraged()) { dmg = dmg + 1; }
-        return dmg;
+        return dmg + this.dmgBonus;
     }
 
     // 受伤：先扣架势；pierce 无视架势
@@ -636,6 +643,16 @@ public class Battle {
     public Choice IntentChoice(Unit e) {
         Choice c = new Choice();
         if (!e.hasIntent) { return c; }
+        SkillDef sk = Defs.Skill(e.iSkill);
+        if (sk.lockOn) {
+            // 锁定：跟着目标走，出了射程则落空
+            Unit t = this.ByUid(e.iTarget);
+            if (t == null || !t.alive) { return c; }
+            c.ax = t.x; c.ay = t.y;
+            if (S.Abs(t.x - e.x) + S.Abs(t.y - e.y) > sk.range) { c.path.Add(t.y * N + t.x); return c; }
+            this.Area(e, e.iSkill, e.x, e.y, e.iDir, t.x, t.y, c);
+            return c;
+        }
         this.Area(e, e.iSkill, e.x, e.y, e.iDir, e.x + e.iox, e.y + e.ioy, c);
         c.ax = e.x + e.iox; c.ay = e.y + e.ioy;
         if (Defs.Skill(e.iSkill).pat != Pat.Point && Defs.Skill(e.iSkill).pat != Pat.PointPlus && c.tiles.Count > 0) {
@@ -732,6 +749,10 @@ public class Battle {
             u.guard = this.mf[Defs.MIron] ? 1 : 0;
             u.moved = false; u.acted = false; u.stillThisTurn = true;
             if (!first) { u.qi = Math.Min(u.qiMax, u.qi + 1); }
+            if (this.Fatigue() > 0) {
+                this.Ev(BEvent.Text, u, u.x, u.y, 0, "力竭");
+                this.Hurt(u, this.Fatigue(), true, null);
+            }
             if (u.poison > 0) {
                 this.Hurt(u, u.poison, true, null);
                 u.poison = u.poison - 1;
@@ -753,7 +774,8 @@ public class Battle {
         }
         if (anyBoss && !bossAlive) { this.phase = PWon; return; }
         if (enemies > 0) { return; }
-        for (int i = 0; i < this.waves.Count; i = i + 1) { if (!this.waves[i].done) { return; } }
+        for (int i = 0; i < this.waves.Count; i = i + 1) { if (!this.waves[i].done && !this.waves[i].auto) { return; } }
+        for (int i = 0; i < this.waves.Count; i = i + 1) { this.waves[i].done = true; }
         this.phase = PWon;
     }
 
@@ -806,16 +828,15 @@ public class Battle {
         e.hasIntent = false;
         e.guard = e.guard + d.guard;
         if (d.guard > 0) { this.Ev(BEvent.Guard, e, e.x, e.y, d.guard, null); }
-        int skill = e.skills[0];
+        int skill = e.skills[(this.round - 1) % e.skills.Count];
         if (e.boss) {
-            skill = e.skills[(this.round - 1) % e.skills.Count];
             if (skill == 55 && this.AliveCount(false) >= 5) { skill = e.skills[0]; }
         }
         SkillDef s = Defs.Skill(skill);
         int[] hd = this.HeroDistMap();
         List<int> reach = this.Reach(e);
         int ox = e.x; int oy = e.y;
-        int bestScore = -99999; int bestT = e.y * N + e.x; int bestDir = e.facing; int bestTx = 0; int bestTy = 0;
+        int bestScore = -99999; int bestT = e.y * N + e.x; int bestDir = e.facing; int bestTx = 0; int bestTy = 0; int bestTarget = -1;
         bool bestHits = false;
         int dmg = s.dmg;
         for (int r = 0; r < reach.Count; r = r + 1) {
@@ -842,7 +863,8 @@ public class Battle {
                     this.Area(e, skill, tx0, ty0, 0, h.x, h.y, c);
                     int sc = this.ScoreTiles(e, c, dmg);
                     if (sc > 0) { sc = sc * 10 + posBias; } else { sc = posBias - 100; }
-                    if (sc > bestScore) { bestScore = sc; bestT = t; bestDir = Dir.Of(h.x - tx0, h.y - ty0); bestTx = h.x - tx0; bestTy = h.y - ty0; bestHits = true; }
+                    if (s.lockOn) { sc = sc - h.hp - h.guard; }
+                    if (sc > bestScore) { bestScore = sc; bestT = t; bestDir = Dir.Of(h.x - tx0, h.y - ty0); bestTx = h.x - tx0; bestTy = h.y - ty0; bestHits = true; bestTarget = h.uid; }
                 }
             } else {
                 int dirs = Pat.Directional(s.pat) ? 4 : 1;
@@ -872,6 +894,7 @@ public class Battle {
                 if (md < nd) { nd = md; near = h; }
             }
             if (near != null) {
+                bestTarget = near.uid;
                 bestDir = Dir.Of(near.x - e.x, near.y - e.y);
                 if (s.pat == Pat.Point || s.pat == Pat.PointPlus) {
                     // 朝该方向的最大射程落点
@@ -885,7 +908,8 @@ public class Battle {
         e.iSkill = skill;
         e.iDir = bestDir;
         e.iox = bestTx; e.ioy = bestTy;
-        if (s.pat == Pat.Point || s.pat == Pat.PointPlus) {
+        e.iTarget = bestTarget;
+        if ((s.pat == Pat.Point || s.pat == Pat.PointPlus) && !s.lockOn) {
             if (bestTx == 0 && bestTy == 0) { e.hasIntent = false; }
         }
         if (Pat.Directional(s.pat)) { e.facing = bestDir; }

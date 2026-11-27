@@ -126,9 +126,9 @@ public class Smoke {
         e = b.AddEnemy(10, 3, 3);
         c = Smoke.Dir(b, h, 15, 3, 3);
         b.HeroAct(h, 15, c);
-        Smoke.Check(e.poison == 2 && e.hp == 9, "毒镖 1 伤 + 中毒 2");
+        Smoke.Check(e.poison == 1 && e.hp == 9, "毒镖 1 伤 + 中毒 1");
         b.EndPlayerTurn();
-        Smoke.Check(e.hp == 7 && e.poison == 1, "敌方回合开始毒发 2，毒层 −1");
+        Smoke.Check(e.hp == 8 && e.poison == 0, "敌方回合开始毒发 1，毒层 −1");
 
         // 10. 移动范围不穿敌人
         b = Smoke.Empty();

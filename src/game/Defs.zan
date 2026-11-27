@@ -41,6 +41,7 @@ public class SkillDef {
     public bool moveAfter;
     public int drainQi;
     public bool learnable;  // 可作为秘籍出现
+    public bool lockOn;     // 敌方：锁定目标，跟人走
 }
 
 public class HeroDef {
@@ -108,7 +109,7 @@ public class Defs {
     public const int WeaponCount = 8;
     public const int ManualCount = 10;
     public const int HeroCount = 10;
-    public const int EnemyCount = 15;
+    public const int EnemyCount = 16;
     public const int SectCount = 3;
 
     // 心法编号
@@ -162,8 +163,8 @@ public class Defs {
         s = Add(12, "护法", Pat.Ally, 0, 0, 1, "2 格内一名同伴架势 +4"); s.range = 2; s.guardGain = 4;
         s = Add(13, "银针", Pat.Proj, 1, 0, 0, "直线 3 格内第一个敌人"); s.range = 3;
         s = Add(14, "回春针", Pat.Ally, 0, 0, 2, "3 格内一名同伴回复 4 气血"); s.range = 3; s.heal = 4;
-        s = Add(15, "毒镖", Pat.Proj, 1, 0, 0, "直线 4 格，中毒 2"); s.range = 4; s.poison = 2;
-        s = Add(16, "毒雾", Pat.PointPlus, 0, 0, 2, "3 格内十字区域，中毒 3"); s.range = 3; s.poison = 3;
+        s = Add(15, "毒镖", Pat.Proj, 1, 0, 0, "直线 4 格，中毒 1"); s.range = 4; s.poison = 1;
+        s = Add(16, "毒雾", Pat.PointPlus, 0, 0, 2, "3 格内十字区域，中毒 2"); s.range = 3; s.poison = 2;
         s = Add(17, "拨弦", Pat.Proj, 1, 1, 0, "直线 4 格，击退 1"); s.range = 4;
         Add(18, "音波", Pat.Line3, 1, 1, 1, "前方三格，各击退 1");
         Add(19, "斩", Pat.Adj, 3, 0, 0, "相邻一格");
@@ -190,15 +191,17 @@ public class Defs {
         Add(45, "撕咬", Pat.Adj, 2, 0, 0, "相邻一格");
         s = Add(46, "火药", Pat.PointPlus, 2, 0, 0, "2–4 格外十字爆炸"); s.range = 4; s.minRange = 2;
         Add(47, "背刺", Pat.Adj, 4, 0, 0, "相邻一格，重击");
-        s = Add(48, "摄魂", Pat.Point, 1, 0, 0, "4 格内单格，吸走 2 内力"); s.range = 4; s.drainQi = 2;
+        s = Add(48, "摄魂", Pat.Point, 2, 0, 0, "锁定 4 格内一人，吸走 2 内力"); s.range = 4; s.drainQi = 2; s.lockOn = true;
         Add(49, "鼓槌", Pat.Adj, 1, 0, 0, "相邻一格");
         s = Add(50, "冲撞", Pat.Charge, 3, 1, 0, "直线冲锋，撞到的单位受伤并击退 1"); s.range = 7;
         Add(51, "双斩", Pat.Arc, 3, 0, 0, "前方横扫三格");
         Add(52, "震地", Pat.Around8, 3, 0, 0, "周身八格");
-        s = Add(53, "毒瘴", Pat.PointPlus, 1, 0, 0, "3 格内十字，中毒 3"); s.range = 3; s.poison = 3;
+        s = Add(53, "毒瘴", Pat.PointPlus, 1, 0, 0, "锁定 3 格内一人，十字毒瘴，中毒 3"); s.range = 3; s.poison = 3; s.lockOn = true;
         Add(54, "开山斧", Pat.Line3, 4, 1, 0, "前方三格，击退 1");
         Add(55, "召集", Pat.Summon, 0, 0, 0, "召来两名喽啰");
         Add(56, "旋风斩", Pat.Around8, 3, 0, 0, "周身八格");
+        s = Add(58, "瞄准", Pat.Point, 3, 0, 0, "锁定 5 格内一人"); s.range = 5; s.lockOn = true;
+        Add(57, "喘息", Pat.Self, 0, 0, 0, "本回合不出招——破绽！");
 
         Defs.heroes = new List<HeroDef>();
         H(0, "林霜", "剑客", 0, 14, 4, 3, 1, 2, 0xFF3E8F86, 0);
@@ -225,9 +228,10 @@ public class Defs {
         E(9, "鼓手", 6, 2, 0, new int[] { 49 }, 1, 1, false, 9, "相邻同伴伤害 +1");
         E(10, "力士", 10, 2, 0, new int[] { 50 }, 1, 0, false, 10, "直线冲撞，撞人击退");
         E(11, "双刀客", 16, 4, 0, new int[] { 51 }, 2, 0, false, 11, "精英：横扫三格 3 伤");
-        E(12, "铁塔", 20, 2, 4, new int[] { 52 }, 2, 0, false, 12, "精英：每回合架势 +4，震地八格");
+        E(12, "铁塔", 18, 2, 3, new int[] { 52, 57 }, 2, 0, false, 12, "精英：每回合架势 +3；震地八格与喘息交替");
         E(13, "毒娘子", 14, 3, 0, new int[] { 53 }, 2, 0, true, 13, "精英：十字毒瘴");
-        E(14, "黑风寨主", 46, 3, 0, new int[] { 54, 56, 55 }, 3, 0, false, 14, "首领：开山斧 → 旋风斩 → 召集，半血狂暴（伤害 +1，移动 +1）");
+        E(15, "神射手", 5, 2, 0, new int[] { 58 }, 1, 0, true, 2, "锁定一人放冷箭，躲不掉——推远、点穴或先杀");
+        E(14, "黑风寨主", 60, 3, 0, new int[] { 54, 56, 55 }, 3, 0, false, 14, "首领：开山斧 → 旋风斩 → 召集，半血狂暴（伤害 +1，移动 +1）");
     }
 
     static void H(int id, string name, string role, int sect, int hp, int move, int qi, int basic, int skill, int color, int art) {
@@ -240,7 +244,8 @@ public class Defs {
         EnemyDef e = new EnemyDef();
         e.id = id; e.name = name; e.hp = hp; e.move = move; e.guard = guard; e.skills = sk; e.tier = tier;
         e.aura = aura; e.ranged = ranged; e.art = art; e.blurb = blurb;
-        Defs.enemies.Add(e);
+        while (Defs.enemies.Count <= id) { Defs.enemies.Add(null); }
+        Defs.enemies[id] = e;
     }
 
     public static SkillDef Skill(int id) { Defs.Init(); return Defs.skills[id]; }
