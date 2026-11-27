@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using Pad;
 
 namespace Wx;
 
@@ -25,6 +26,8 @@ public partial class Game {
     public const int SInn = 5;
     public const int SEvent = 6;
     public const int SOver = 7;
+    public const int SSettings = 8;
+    public const int SAch = 9;
 
     public int state;
     public double time;
@@ -67,9 +70,22 @@ public partial class Game {
     public bool trainPick;
     public int renownGained;
 
+    // 手柄 / 键盘焦点导航、成就提示、暂停
+    public FocusNav nav;
+    public string toast;
+    public double toastT;
+    public List<string> achToasts;
+    public List<string> newAch;       // 待推给 Steam 的新成就
+    public bool paused;
+    public bool wantQuit;
+
     public Game() {
         this.fx = new Fx();
         this.profile = new Profile();
+        this.nav = new FocusNav();
+        this.achToasts = new List<string>();
+        this.newAch = new List<string>();
+        this.InitSettings();
         this.sprs = new List<Spr>();
         this.state = SMenu;
         this.selUid = -1;
@@ -80,6 +96,7 @@ public partial class Game {
     }
 
     public void Go(int s) {
+        if (this.state != s) { this.nav.Reset(); }
         this.state = s;
         this.stateTime = 0;
         this.pendingItem = -1;
@@ -90,14 +107,37 @@ public partial class Game {
         return this.mx >= x && this.mx < x + w && this.my >= y && this.my < y + h;
     }
     public bool Btn(double x, double y, double w, double h, string label, int col, bool enabled, double size) {
-        bool hov = enabled && this.Hit(x, y, w, h);
+        return this.Btn(label, x, y, w, h, label, col, enabled, size);
+    }
+    public bool Btn(string key, double x, double y, double w, double h, string label, int col, bool enabled, double size) {
+        int id = enabled ? this.Reg(key, x, y, w, h) : -1;
+        bool hov = enabled && this.Hov(id, x, y, w, h);
         Art.Button(x, y, w, h, label, col, enabled, hov, size);
-        if (hov && this.clicked) {
-            this.clicked = false;
+        if (enabled && this.Tap(id, x, y, w, h)) {
             Sound.Button();
             return true;
         }
         return false;
+    }
+    // 焦点控件：登记 → 悬停（鼠标或焦点）→ 激活（鼠标点击或手柄/键盘确认）
+    public int Reg(string key, double x, double y, double w, double h) { return this.nav.Item(key, x, y, w, h); }
+    public bool Hov(int id, double x, double y, double w, double h) { return this.Hit(x, y, w, h) || this.nav.ShowFocus(id); }
+    public bool Tap(int id, double x, double y, double w, double h) {
+        if ((this.clicked && this.Hit(x, y, w, h)) || this.nav.Activated(id)) { this.clicked = false; return true; }
+        return false;
+    }
+    public void Toast(string s) { this.toast = s; this.toastT = 2.2; }
+
+    // ---------- 成就 ----------
+    public void GrantAch(List<string> got) {
+        for (int i = 0; i < got.Count; i = i + 1) {
+            this.achToasts.Add(got[i]);
+            this.newAch.Add(got[i]);
+        }
+        if (got.Count > 0) { this.profile.Save(); }
+    }
+    public void CheckStateAch() {
+        if (this.run != null) { this.GrantAch(Ach.CheckState(this.profile.data, this.run)); }
     }
 
     // ---------- 流程 ----------
@@ -149,6 +189,8 @@ public partial class Game {
     public void FinishBattle() {
         bool won = this.battle.phase == Battle.PWon;
         this.run.FinishBattle(this.battle, this.battleType);
+        this.GrantAch(Ach.CheckBattle(this.profile.data, this.run, this.battle, this.battleType));
+        this.CheckStateAch();
         this.battle = null;
         if (this.run.over) { this.EndRun(); return; }
         if (won) { Sound.Win(); }
@@ -158,6 +200,7 @@ public partial class Game {
 
     public void EndRun() {
         this.renownGained = this.profile.Record(this.run);
+        this.GrantAch(Ach.CheckRun(this.profile.data, this.run));
         if (this.run.won) { Sound.Win(); this.fx.Confetti(640, 720, 160, 1200); } else { Sound.Lose(); }
         this.Go(SOver);
     }
@@ -167,6 +210,7 @@ public partial class Game {
         Item it = this.run.offer[idx];
         if (this.run.Take(it, heroIdx)) {
             Sound.Coin();
+            this.CheckStateAch();
             this.run.offer.Clear();
             this.pendingItem = -1;
             this.Go(SMap);
@@ -175,6 +219,13 @@ public partial class Game {
 
     // ---------- 帧更新 ----------
     public void Update(double dt) {
+        if (this.toastT > 0) { this.toastT = this.toastT - dt; }
+        if (this.achToasts.Count > 0) {
+            if (this.achT <= 0) { this.achT = 3.2; }
+            this.achT = this.achT - dt;
+            if (this.achT <= 0) { this.achToasts.RemoveAt(0); }
+        }
+        if (this.paused) { return; }
         this.time = this.time + dt;
         this.stateTime = this.stateTime + dt;
         this.fx.Update(dt);
@@ -182,7 +233,17 @@ public partial class Game {
         if (this.state == SBattle && this.battle != null) { this.UpdateBattle(dt); }
     }
 
+    double achT;
+    double lastMx;
+    double lastMy;
+
     public void Draw() {
+        this.nav.padEnabled = this.state != SBattle && !this.paused;
+        this.nav.Mouse(this.mx, this.my);
+        if (Math.Abs(this.mx - this.lastMx) > 2 || Math.Abs(this.my - this.lastMy) > 2) { this.cursorMode = false; }
+        this.lastMx = this.mx; this.lastMy = this.my;
+        this.nav.Begin();
+        if (this.nav.Back() && this.state != SBattle) { this.Escape(); }
         double sx = this.fx.shakeX; double sy = this.fx.shakeY;
         G.tx = G.tx + sx * G.k; G.ty = G.ty + sy * G.k;
         if (this.state == SMenu) { this.DrawMenu(); }
@@ -193,14 +254,68 @@ public partial class Game {
         else if (this.state == SInn) { this.DrawInn(); }
         else if (this.state == SEvent) { this.DrawEvent(); }
         else if (this.state == SOver) { this.DrawOver(); }
+        else if (this.state == SSettings) { this.DrawSettings(); }
+        else if (this.state == SAch) { this.DrawAchList(); }
         this.fx.Draw();
         this.fx.DrawFlash();
+        this.DrawFocus();
+        this.DrawPadHints();
+        this.DrawToasts();
+        if (this.paused) {
+            G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, 0xA0000000);
+            G.TextShadowC(640, 340, "已暂停", 0xFFFFE8C0, 40, 0xFF000000, 2);
+            G.TextC(640, 390, "Steam 界面已打开 · 关闭后点击任意处继续", 0xFFE8D8B8, 16, false);
+            if (this.clicked) { this.paused = false; }
+        }
         G.tx = G.tx - sx * G.k; G.ty = G.ty - sy * G.k;
         this.clicked = false;
         this.rclicked = false;
     }
 
     public void Key(int code) {
-        if (this.state == SBattle && this.battle != null) { this.BattleKey(code); }
+        Pads.NoteKeyboard();
+        if (this.FeedRebind(code)) { return; }
+        if (code == 27) { this.Escape(); return; }
+        if (this.KeyIs("mute", code)) { this.ToggleMute(); return; }
+        if (this.state == SBattle && this.battle != null) { this.BattleKey(code); return; }
+        if (code >= 37 && code <= 40 || code == 13) { this.nav.FeedKey(code); }
+    }
+
+    // Esc / 手柄返回 / Start：关设置、取消选招、打开设置；主菜单上退出
+    public void Escape() {
+        if (this.paused) { this.paused = false; return; }
+        if (this.state == SSettings) { this.CloseSettings(); return; }
+        if (this.state == SAch) { this.Go(SMenu); return; }
+        if (this.state == SMenu) { this.wantQuit = true; return; }
+        if (this.state == SBattle && this.selSkill >= 0) { this.selSkill = -1; return; }
+        this.OpenSettings();
+    }
+
+    // 焦点框（手柄/键盘导航时）
+    void DrawFocus() {
+        if (!this.nav.visible || this.state == SBattle) { return; }
+        double[] r = new double[4];
+        if (!this.nav.FocusRect(r)) { return; }
+        double p = 3 + Math.Sin(this.time * 6) * 1.5;
+        G.RStroke(r[0] - p, r[1] - p, r[2] + p * 2, r[3] + p * 2, 8, 0xFFFFD060, 3);
+    }
+
+    void DrawToasts() {
+        if (this.toastT > 0 && this.toast != null) {
+            double a = Math.Min(1, this.toastT * 3);
+            G.RRect(520, 640, 240, 36, 6, G.A(0xD0201C1A, a));
+            G.TextC(640, 658, this.toast, G.A(0xFFFFE8C0, a), 15, true);
+        }
+        if (this.achToasts.Count > 0) {
+            int i = Ach.IndexOf(this.achToasts[0]);
+            if (i < 0) { return; }
+            double t = 3.2 - this.achT;
+            double slide = Math.Min(1, t * 4) * Math.Min(1, this.achT * 3);
+            double x = 1280 - 330 * slide;
+            Art.DarkPanel(x, 90, 310, 70);
+            Art.Seal(x + 36, 125, 44, "成就", 1);
+            G.TextL(x + 68, 112, Ach.Name(i), 0xFFFFE0A0, 17, true);
+            G.TextL(x + 68, 138, Ach.Desc(i), 0xFFE8D8C0, 12, false);
+        }
     }
 }

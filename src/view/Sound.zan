@@ -87,7 +87,14 @@ public class Sound {
     }
     public static void StartMusic() {
         if (!Sound.ok || Sound.musicVoice != null) { return; }
-        Sound.musicVoice = Sound.music.PlayLooping(Sound.musicGain);
+        Sound.musicVoice = Sound.music.PlayLooping(Sound.musicGain * Sound.musicBus);
+    }
+    // 设置菜单：音乐/音效分路增益（已乘总音量；静音为 0）
+    static double musicBus = 1.0;
+    public static void SetGains(double music, double sfx) {
+        Sound.musicBus = music;
+        Sound.sfxGain = 0.8 * sfx;
+        if (Sound.ok && Sound.musicVoice != null) { Sound.musicVoice.SetGain(Sound.musicGain * music); }
     }
     public static bool ToggleMute() {
         Sound.muted = !Sound.muted;

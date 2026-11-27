@@ -5,6 +5,8 @@ using Game.Kit;
 using Game.Foundation.Gui;
 using Wx;
 using Platform;
+using Steam;
+using Pad;
 
 public class Snap {
     [DllImport("zan_gui")]
@@ -163,11 +165,184 @@ public class Director {
     }
 }
 
+
+// 手柄巡检：WX_PADTEST=<局数>。注入虚拟手柄，只用按钮/十字键操作，打完整局（菜单、地图、战斗、奖励、集市、客栈、奇遇、设置、结局）。
+public class PadPilot {
+    VirtualBackend v;
+    int held = -1;
+    double cool;
+    public int runsLeft;
+    public int runsDone;
+    public int presses;
+    int stuck;
+    int lastFocusKeyX = -9999; int lastFocusKeyY = -9999;
+    BotPlan plan;
+    int planSteps;
+    bool settingsChecked;
+    bool overCounted;
+    int lastDir = -1;
+    string shotDir;
+
+    public PadPilot(int runs, string shotDir) {
+        this.runsLeft = runs;
+        this.shotDir = shotDir;
+        this.v = new VirtualBackend();
+        Pads.Init(this.v);
+        this.v.Connect(0, Layout.Xbox, "Virtual Xbox");
+    }
+
+    public Wx.Game dbg;
+    void Press(int b) {
+        this.v.Press(0, b); this.held = b; this.presses = this.presses + 1;
+        if (this.presses % 20000 == 0 && this.dbg != null) {
+            Wx.Game g = this.dbg;
+            string extra = g.battle != null ? " round=" + S.I(g.battle.round) + " phase=" + S.I(g.battle.phase) + " sel=" + S.I(g.selUid) + " skill=" + S.I(g.selSkill) + " cursor=" + S.I(g.cursor) : "";
+            extra = extra + " navVis=" + (g.nav.visible ? "1" : "0") + " navN=" + S.I(g.nav.Count()) + " focus=" + S.I(g.nav.focus) + " pend=" + S.I(g.pendingItem) + (g.run != null ? " offer=" + S.I(g.run.offer.Count) + " manuals=" + S.I(g.run.manuals.Count) : "");
+            Console.WriteLine("[pad] presses=" + S.I(this.presses) + " state=" + S.I(g.state) + " btn=" + S.I(b) + extra + (this.plan != null ? " plan uid=" + S.I(this.plan.uid) + " mv=" + S.I(this.plan.mx) + "," + S.I(this.plan.my) + " sk=" + S.I(this.plan.skill) + " c=" + S.I(this.plan.choice) : ""));
+        }
+    }
+
+    // 用十字键把焦点挪到 (tx,ty) 所在控件，然后按确认
+    void FocusTo(Wx.Game g, double tx, double ty) {
+        double[] r = new double[4];
+        if (!g.nav.visible || !g.nav.FocusRect(r)) { this.Press(Btn.Down); return; }
+        if (tx >= r[0] && tx < r[0] + r[2] && ty >= r[1] && ty < r[1] + r[3]) { this.Press(Btn.South); this.stuck = 0; return; }
+        double cx = r[0] + r[2] / 2; double cy = r[1] + r[3] / 2;
+        int fx = (int)cx; int fy = (int)cy;
+        if (fx == this.lastFocusKeyX && fy == this.lastFocusKeyY) { this.stuck = this.stuck + 1; } else { this.stuck = 0; }
+        this.lastFocusKeyX = fx; this.lastFocusKeyY = fy;
+        double dx = tx - cx; double dy = ty - cy;
+        bool horiz = Math.Abs(dx) > Math.Abs(dy);
+        if (this.stuck % 4 >= 2) { horiz = !horiz; }
+        if (horiz) { this.Press(dx > 0 ? Btn.Right : Btn.Left); } else { this.Press(dy > 0 ? Btn.Down : Btn.Up); }
+    }
+
+    void CursorTo(Wx.Game g, int tile) {
+        if (g.cursor < 0 || !g.cursorMode) { this.Press(Btn.Up); return; }
+        int cx = g.cursor % 8; int cy = g.cursor / 8;
+        int tx = tile % 8; int ty = tile / 8;
+        if (cx < tx) { this.Press(Btn.Right); } else if (cx > tx) { this.Press(Btn.Left); }
+        else if (cy < ty) { this.Press(Btn.Down); } else if (cy > ty) { this.Press(Btn.Up); }
+        else { this.Press(Btn.South); }
+    }
+
+    int sigState = -1; int sigRound = -1; int sigNode = -2; int sinceChange;
+    public bool failed;
+    public bool Tick(Wx.Game g, double dt) {
+        this.dbg = g;
+        // 卡死检测：界面/回合/节点长时间不变则判失败退出
+        int rd = g.battle != null ? g.battle.round * 10 + g.battle.phase : -1;
+        int nd = g.run != null ? g.run.cur * 1000 + g.run.offer.Count * 100 + g.settingsTab : -2;
+        if (g.state != this.sigState || rd != this.sigRound || nd != this.sigNode) { this.sigState = g.state; this.sigRound = rd; this.sigNode = nd; this.sinceChange = 0; }
+        else { this.sinceChange = this.sinceChange + 1; }
+        if (this.sinceChange > 6000) { Console.WriteLine("padtest STUCK in state " + S.I(g.state)); this.failed = true; return true; }
+        // 按下一帧、松开一帧，保证边沿
+        if (this.held >= 0) { this.v.Release(0, this.held); this.held = -1; return false; }
+        this.cool = this.cool - dt;
+        if (this.cool > 0) { return false; }
+        this.cool = 0.03;
+        RunState r = g.run;
+        if (g.state == Wx.Game.SMenu) { this.FocusTo(g, 640, 571); return false; }
+        if (g.state == Wx.Game.SSettings) {
+            if (g.settingsTab < 3) { this.FocusTo(g, 330 + (g.settingsTab + 1) * 160 + 70, 132); return false; }
+            this.settingsChecked = true;
+            this.Press(Btn.East);
+            return false;
+        }
+        if (g.state == Wx.Game.SMap) {
+            if (!this.settingsChecked) { this.Press(Btn.Start); return false; }
+            int id = Bot.PickNode(r);
+            this.FocusTo(g, g.NodeX(r.nodes[id]), g.NodeY(r.nodes[id]));
+            return false;
+        }
+        if (g.state == Wx.Game.SBattle) { return this.Battle(g); }
+        if (g.state == Wx.Game.SReward) {
+            if (g.pendingItem >= 0) {
+                int hi; Bot.ItemValue(r, r.offer[g.pendingItem], out hi);
+                if (hi < 0) { this.FocusTo(g, 640, 645); return false; }
+                this.FocusTo(g, this.HeroCardX(r, hi), 482);
+                return false;
+            }
+            int bi = -1; double bv = 0;
+            for (int i = 0; i < r.offer.Count; i = i + 1) { int h; double val = Bot.ItemValue(r, r.offer[i], out h); if (val > bv) { bv = val; bi = i; } }
+            if (bi < 0) { this.FocusTo(g, 640, 645); return false; }
+            int n = r.offer.Count;
+            double x0 = 640 - (n * 230 + (n - 1) * 30) / 2.0;
+            this.FocusTo(g, x0 + bi * 260 + 115, 265);
+            return false;
+        }
+        if (g.state == Wx.Game.SShop) { this.FocusTo(g, 790, 647); return false; }
+        if (g.state == Wx.Game.SInn) { if (!g.innDone) { this.FocusTo(g, 640, 235); } else { this.FocusTo(g, 640, 350); } return false; }
+        if (g.state == Wx.Game.SEvent) {
+            if (g.eventResult == null) { this.FocusTo(g, 640, r.EventOptionOk(0) ? 360 : 436); } else { this.FocusTo(g, 640, 500); }
+            return false;
+        }
+        if (g.state != Wx.Game.SOver) { this.overCounted = false; }
+        if (g.state == Wx.Game.SOver) {
+            if (g.stateTime < 0.5) { return false; }
+            if (this.overCounted) { this.FocusTo(g, 640, 610); return false; }
+            this.overCounted = true;
+            if (this.shotDir != null && this.shotDir != "") { Snap.Window(this.shotDir + "/pad-over-" + S.I(this.runsDone) + ".png"); }
+            Console.WriteLine("pad run " + S.I(this.runsDone + 1) + ": " + (r.won ? "通关" : "败于 " + r.deathNode) + "，战斗 " + S.I(r.battles) + " 场 共 " + S.I(r.rounds) + " 回合，节点 " + S.I(r.nodesDone) + "，按键 " + S.I(this.presses) + " 次");
+            this.runsDone = this.runsDone + 1;
+            this.runsLeft = this.runsLeft - 1;
+            if (this.runsLeft <= 0) { Console.WriteLine("padtest done: " + S.I(this.runsDone) + " runs, " + S.I(this.presses) + " presses"); return true; }
+            this.FocusTo(g, 640, 610);
+        }
+        return false;
+    }
+
+    double HeroCardX(RunState r, int i) {
+        int n = r.party.Count;
+        double x0 = 640 - (n * 210 + (n - 1) * 14) / 2.0;
+        return x0 + i * 224 + 105;
+    }
+
+    bool Battle(Wx.Game g) {
+        Battle b = g.battle;
+        if (b == null || b.phase != Wx.Battle.PPlayer) { this.plan = null; return false; }
+        if (this.plan == null) {
+            this.plan = Bot.Best(b);
+            this.planSteps = 0;
+            if (this.plan == null) { this.Press(Btn.RT); return false; }
+        }
+        this.planSteps = this.planSteps + 1;
+        if (this.planSteps > 80) { this.plan = null; this.Press(Btn.RT); return false; }
+        BotPlan p = this.plan;
+        Unit u = b.ByUid(p.uid);
+        if (u == null || !u.alive || u.acted) { this.plan = null; return false; }
+        if (g.selUid != p.uid) { if (g.selSkill >= 0) { this.Press(Btn.East); } else { this.Press(Btn.North); } return false; }
+        if (!u.moved && (u.x != p.mx || u.y != p.my)) {
+            if (g.selSkill >= 0) { this.Press(Btn.East); return false; }
+            this.CursorTo(g, p.my * 8 + p.mx);
+            return false;
+        }
+        if (g.selSkill != p.skill) {
+            if (p.skill == Defs.SkGuard) { this.Press(Btn.West); } else { this.Press(Btn.RB); }
+            return false;
+        }
+        List<Choice> cs = b.Choices(u, p.skill);
+        if (p.choice < 0 || p.choice >= cs.Count) { this.plan = null; this.Press(Btn.RT); return false; }
+        Choice c = cs[p.choice];
+        int target = c.ay * 8 + c.ax;
+        this.CursorTo(g, target);
+        if (g.cursor == target) { this.plan = null; }
+        return false;
+    }
+}
+
 public class Loop : IGuiHostLoop {
     Wx.Game game;
     Autopilot pilot;
     Director director;
+    PadPilot padPilot;
     double speed = 1;
+    FrameLimiter limiter;
+    AchievementMap steamAch;
+    bool automation;
+
+    // TODO: 换成真实 AppID（Steamworks 后台）。0 = 开发期，靠 steam_appid.txt / Steam 启动时的环境变量。
+    const uint SteamAppId = 0;
 
     public void Start(GuiHost host) {
         AppPaths.Init("ZanGames", "JianghuGambit");
@@ -180,30 +355,53 @@ public class Loop : IGuiHostLoop {
         }
         string tour = Environment.GetEnvironmentVariable("WX_TOUR");
         if (tour != null && tour != "") { this.director = new Director(tour); }
+        string pt = Environment.GetEnvironmentVariable("WX_PADTEST");
+        if (pt != null && pt != "") { this.padPilot = new PadPilot(Convert.ToInt32(pt), Environment.GetEnvironmentVariable("WX_SHOTS")); this.speed = 4; }
+        this.automation = this.pilot != null || this.director != null || this.padPilot != null;
+        Settings st = this.game.settings;
+        if (!this.automation) { Display.Apply(host, st); }
+        this.limiter = new FrameLimiter(st.fpsCap);
+        // 手柄（WX_PADTEST 时已注入虚拟手柄）
+        if (this.padPilot == null) { Pads.Init(); }
+        // Steam：找不到库 / 没开客户端时全部空操作
+        if (!this.automation) {
+            Steam.Init(SteamAppId);
+            if (st.fresh) {
+                string loc = Steam.Locale("");
+                if (loc != "") { st.language = loc; }
+            }
+        }
+        this.steamAch = AchievementMap.Parse(Ach.SteamMapText());
+        List<string> owned = this.game.profile.data.ach;
+        for (int i = 0; i < owned.Count; i = i + 1) { this.steamAch.Unlock(owned[i]); }
+        Wx.Game g = this.game;
+        Steam.OnOverlayChanged = (bool on) => { if (on) { g.paused = true; } };
     }
 
     public void Event(GuiHost host, int kind, int code) {
         Wx.Game g = this.game;
         if (kind == 2) {
+            Pads.NoteKeyboard();
             if (code == 0) { g.clicked = true; }
             else if (code == 1) { g.rclicked = true; }
         } else if (kind == 4) {
-            if (code == 27) {
-                if (g.state == Wx.Game.SMenu) { host.RequestStop(); }
-                else if (g.state == Wx.Game.SBattle && g.selSkill >= 0) { g.selSkill = -1; }
-                else { g.Go(Wx.Game.SMenu); }
-            } else if (code == 77) {
-                Sound.ToggleMute();
-            } else {
-                g.Key(code);
+            if (code == Vk.F11 && !(g.rebind.Listening())) {
+                g.settings.windowMode = Display.Toggle(host);
+                g.SaveSettings();
+                return;
             }
+            g.Key(code);
         }
     }
 
     public void FixedUpdate(GuiHost host, int dt) { }
 
     public void Update(GuiHost host, int dt) {
+        this.limiter.Wait();
+        Display.Update(host);
+        Steam.Pump();
         Wx.Game g = this.game;
+        if (Steam.QuitRequested || g.wantQuit) { g.SaveSettings(); host.RequestStop(); return; }
         if (this.director == null) {
             g.mx = G.MouseX(host.MouseX());
             g.my = G.MouseY(host.MouseY());
@@ -211,10 +409,28 @@ public class Loop : IGuiHostLoop {
         double sec = dt / 1000.0;
         if (sec > 0.05) { sec = 0.05; }
         if (sec <= 0) { sec = 1.0 / 60.0; }
+        if (this.padPilot != null && this.padPilot.Tick(g, sec)) { host.RequestStop(); }
+        Pads.Update(sec);
+        g.PadUpdate();
         if (this.director != null && this.director.Tick(g, sec)) { host.RequestStop(); }
         sec = sec * this.speed;
         if (this.pilot != null && this.pilot.Tick(g, sec)) { host.RequestStop(); }
         g.Update(sec);
+        // 设置菜单改了显示 / 限帧
+        if (g.displayDirty) {
+            g.displayDirty = false;
+            g.settings.windowMode = Display.SetMode(host, g.settings.windowMode, g.settings.width, g.settings.height, 0);
+            g.SaveSettings();
+        }
+        if (g.limiterDirty) { g.limiterDirty = false; this.limiter.SetTarget(g.settings.fpsCap); g.SaveSettings(); }
+        // 新成就推给 Steam（离线时排队/空操作）
+        if (g.newAch.Count > 0) {
+            for (int i = 0; i < g.newAch.Count; i = i + 1) { this.steamAch.Unlock(g.newAch[i]); }
+            g.newAch.Clear();
+            Steam.SetStat("runs", g.profile.data.runs);
+            Steam.SetStat("kills", g.profile.data.totalKills);
+            Steam.StoreStats();
+        }
     }
 
     public void Render(GuiHost host, Canvas c, double alpha) {
@@ -222,7 +438,11 @@ public class Loop : IGuiHostLoop {
         this.game.Draw();
     }
 
-    public void Stop(GuiHost host) { }
+    public void Stop(GuiHost host) {
+        this.game.SaveSettings();
+        Pads.Shutdown();
+        Steam.Shutdown();
+    }
 }
 
 public class App {

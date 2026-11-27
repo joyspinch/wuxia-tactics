@@ -13,7 +13,8 @@ public partial class Game {
         for (int i = 0; i < Defs.SectCount; i = i + 1) {
             double x = 170 + i * 320; double y = 210; double w = 300; double h = 300;
             bool open = this.profile.SectUnlocked(i);
-            bool hov = this.Hit(x, y, w, h);
+            int rid = this.Reg("sect" + S.I(i), x, y, w, h);
+            bool hov = this.Hov(rid, x, y, w, h);
             bool sel = this.selSect == i;
             double a = open ? 1.0 : 0.5;
             G.Shadow(x, y + 6, w, h, 8, 16, 0x60000000);
@@ -37,21 +38,25 @@ public partial class Game {
                 G.Rect(x, y + h / 2 - 22, w, 44, 0xC0201C1A);
                 G.TextC(x + w / 2, y + h / 2, "通关一次或闯荡三回后解锁", 0xFFFFE0A0, 15, true);
             }
-            if (hov && open && this.clicked) { this.clicked = false; this.selSect = i; Sound.Tick(); }
+            if (open && this.Tap(rid, x, y, w, h)) { this.selSect = i; Sound.Tick(); }
         }
         if (this.Btn(540, 540, 200, 62, "出　发", Art.Red, this.profile.SectUnlocked(this.selSect), 24)) {
             this.NewRun(this.selSect, this.seed);
             this.seed = this.seed + 7919;
         }
+        int got = 0;
+        for (int i = 0; i < Ach.Count(); i = i + 1) { if (this.profile.data.Has(Ach.Id(i))) { got = got + 1; } }
+        if (this.Btn("menu-ach", 320, 550, 190, 46, "成就 " + S.I(got) + "/" + S.I(Ach.Count()), 0xFF8A5A30, true, 17)) { this.Go(SAch); }
+        if (this.Btn("menu-set", 770, 550, 190, 46, "设置", 0xFF6A5A4A, true, 17)) { this.OpenSettings(); }
         G.RRect(180, 610, 920, 100, 8, 0xD0F3EAD6);
         G.TextC(640, 628, "闯荡 " + S.I(this.profile.runs) + " 回 · 通关 " + S.I(this.profile.wins) + " 回 · 声望 " + S.I(this.profile.renown) + " · 种子 " + S.I(this.seed), Art.Ink2, 14, false);
-        G.TextC(640, 664, "左键选人/走位/出招 · 右键取消 · 1–4 选招 · G 守势 · Tab 换人 · Z 撤销移动 · 空格 收招 · M 静音", 0xFF6A5A4A, 13, false);
+        G.TextC(640, 664, "左键选人/走位/出招 · 右键取消 · 1–4 选招 · G 守势 · Tab 换人 · Z 撤销 · 空格 收招 · 方向键 移光标 · Esc 设置（可改键）· 手柄全程可玩", 0xFF6A5A4A, 13, false);
         G.TextC(640, 690, "所有敌人的下一招都已亮明：红格就是要挨打的地方。推开它、打断它、或者让它砍向自己人。", 0xFF8A3A2A, 13, true);
     }
 
     // ---------- 江湖地图 ----------
-    double NodeX(MapNode n) { return 520 + n.col * 120 + ((n.layer * 37) % 3 - 1) * 10; }
-    double NodeY(MapNode n) { return 660 - n.layer * 62; }
+    public double NodeX(MapNode n) { return 520 + n.col * 120 + ((n.layer * 37) % 3 - 1) * 10; }
+    public double NodeY(MapNode n) { return 660 - n.layer * 62; }
 
     void DrawMap() {
         Art.Background(this.time, 1);
@@ -72,7 +77,8 @@ public partial class Game {
             MapNode n = r.nodes[i];
             double x = this.NodeX(n); double y = this.NodeY(n);
             bool can = av.Contains(n.id);
-            bool hov = can && (this.mx - x) * (this.mx - x) + (this.my - y) * (this.my - y) < 26 * 26;
+            int rid = can ? this.Reg("node" + S.I(n.id), x - 26, y - 26, 52, 52) : -1;
+            bool hov = can && this.Hov(rid, x - 26, y - 26, 52, 52);
             double rr = n.type == MapNode.Boss ? 30 : 22;
             if (can) { G.Ring(x, y, rr + 6 + Math.Sin(this.time * 4) * 2, 0xFFD9AE55, 3); }
             if (n.id == r.cur) { G.Ring(x, y, rr + 5, Art.Red, 3); }
@@ -82,7 +88,7 @@ public partial class Game {
             G.Circle(x, y, rr, hov ? G.Lerp(col, 0xFFFFFFFF, 0.25) : col);
             G.TextC(x, y, MapNode.TypeName(n.type), 0xFFFFF6E0, n.type == MapNode.Boss ? 26 : 20, true);
             if (hov) { hovN = n; }
-            if (hov && this.clicked) { this.clicked = false; Sound.Button(); this.EnterNode(n.id); return; }
+            if (can && this.Tap(rid, x - 26, y - 26, 52, 52)) { Sound.Button(); this.EnterNode(n.id); return; }
         }
         if (hovN != null) {
             string d = MapNode.TypeLong(hovN.type);
@@ -154,7 +160,8 @@ public partial class Game {
             HeroDef d = Defs.Hero(h.def);
             double x = x0 + i * (w + gap);
             bool ok = r.CanTake(it, i);
-            bool hov = ok && this.Hit(x, y, w, 84);
+            int rid = ok ? this.Reg("hero" + S.I(i), x, y, w, 84) : -1;
+            bool hov = ok && this.Hov(rid, x, y, w, 84);
             G.RGrad(x, y, w, 84, 6, hov ? 0xFFFFF4DA : 0xFFF0E6D0, ok ? 0xFFDCCCAC : 0xFFC8C0B0);
             G.RStroke(x, y, w, 84, 6, hov ? Art.Red : 0xFF8A6A3A, hov ? 2.5 : 1);
             G.Circle(x + 30, y + 30, 20, ok ? d.color : 0xFF8A8078);
@@ -165,7 +172,7 @@ public partial class Game {
             if (it.type == 1) { note = h.weapon >= 0 ? (ok ? "替换 " + Defs.WeaponName(h.weapon) : "已持此兵器") : "空手"; }
             G.TextL(x + 58, y + 44, note, ok ? Art.Ink2 : Art.Red, 12, false);
             G.TextL(x + 14, y + 68, "气血 " + S.I(h.hp) + "/" + S.I(h.maxHp), Art.Ink2, 12, false);
-            if (hov && this.clicked) { this.clicked = false; res = i; }
+            if (ok && this.Tap(rid, x, y, w, 84)) { res = i; }
         }
         return res;
     }
@@ -183,10 +190,10 @@ public partial class Game {
             Item it = r.offer[i];
             double x = x0 + i * (w + gap);
             bool can = it.type == 2 ? r.CanTake(it, -1) : true;
-            bool hov = this.Hit(x, 140, w, 250);
+            int rid = this.Reg("offer" + S.I(i), x, 140, w, 250);
+            bool hov = this.Hov(rid, x, 140, w, 250);
             Art.ItemCard(it, x, 140, w, 250, hov || this.pendingItem == i, !can);
-            if (hov && this.clicked && can) {
-                this.clicked = false;
+            if (this.Tap(rid, x, 140, w, 250) && can) {
                 Sound.Tick();
                 if (it.type == 2) { this.TakeOffer(i, -1); return; }
                 this.pendingItem = i;
@@ -213,12 +220,12 @@ public partial class Game {
             double x = x0 + i * (w + gap);
             bool sold = r.shopSold[i];
             bool afford = r.gold >= it.Price();
-            bool hov = !sold && this.Hit(x, 120, w, 250);
+            int rid = this.Reg("shop" + S.I(i), x, 120, w, 250);
+            bool hov = !sold && this.Hov(rid, x, 120, w, 250);
             Art.ItemCard(it, x, 120, w, 250, hov || this.pendingShop == i, sold || !afford);
             G.RRect(x + w - 70, 126, 62, 24, 4, sold ? 0xFF8A8078 : 0xFFB08A2E);
             G.TextC(x + w - 39, 138, sold ? "已售" : S.I(it.Price()) + " 两", 0xFFFFF6E0, 13, true);
-            if (hov && this.clicked && afford) {
-                this.clicked = false;
+            if (!sold && this.Tap(rid, x, 120, w, 250) && afford) {
                 Sound.Tick();
                 if (it.type == 2) { if (r.Buy(i, -1)) { Sound.Coin(); } }
                 else { this.pendingShop = i; }

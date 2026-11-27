@@ -1,0 +1,54 @@
+using System;
+using System.Collections.Generic;
+using Pad;
+
+namespace Wx;
+
+// 成就列表、手柄按钮提示
+public partial class Game {
+    void DrawAchList() {
+        Art.Background(this.time, 1);
+        Art.Panel(140, 30, 1000, 660);
+        MetaData m = this.profile.data;
+        int got = 0;
+        for (int i = 0; i < Ach.Count(); i = i + 1) { if (m.Has(Ach.Id(i))) { got = got + 1; } }
+        G.TextShadowC(640, 66, "成就　" + S.I(got) + " / " + S.I(Ach.Count()), Art.Ink, 28, 0x30000000, 2);
+        for (int i = 0; i < Ach.Count(); i = i + 1) {
+            double x = 170 + (i % 3) * 320; double y = 100 + (i / 3) * 76;
+            bool has = m.Has(Ach.Id(i));
+            G.RRect(x, y, 300, 66, 6, has ? 0xFFF8E8C0 : 0xFFE0D6C4);
+            G.RStroke(x, y, 300, 66, 6, has ? Art.Gold : 0x608A6A3A, has ? 2 : 1);
+            if (has) { Art.Seal(x + 32, y + 33, 40, "得", 1); } else { G.Circle(x + 32, y + 33, 18, 0x30000000); }
+            G.TextL(x + 62, y + 22, Ach.Name(i), has ? Art.Ink : 0xFF8A8078, 16, true);
+            G.TextWrap(x + 62, y + 36, 230, Ach.Desc(i), has ? Art.Ink2 : 0xFF9A9088, 12, 15);
+        }
+        if (this.Btn("achback", 540, 640, 200, 44, "返回", Art.Red, true, 17)) { this.Go(SMenu); }
+    }
+
+    string PadKey(int b) { return Glyph.Label(Pads.ActiveLayout(), b); }
+
+    // 手柄在用时，屏幕底部显示按钮提示
+    void DrawPadHints() {
+        if (!Pads.UsingPad()) { return; }
+        string s;
+        if (this.state == SBattle) {
+            s = this.PadKey(Pads.ConfirmButton()) + " 选择/走位/出招　" + this.PadKey(Pads.BackButton()) + " 取消·撤销　"
+                + this.PadKey(Btn.West) + " 守势　" + this.PadKey(Btn.North) + " 换人　"
+                + this.PadKey(Btn.LB) + "/" + this.PadKey(Btn.RB) + " 换招　" + this.PadKey(Btn.RT) + " 收招　" + this.PadKey(Btn.Start) + " 设置";
+        } else {
+            s = "十字键 移动焦点　" + this.PadKey(Pads.ConfirmButton()) + " 确认　" + this.PadKey(Pads.BackButton()) + " 返回　" + this.PadKey(Btn.Start) + " 设置";
+        }
+        double w = G.Measure(s, 14) + 30;
+        G.RRect(640 - w / 2, 2, w, 26, 6, 0xC0201C1A);
+        G.TextC(640, 15, s, 0xFFFFE8C0, 14, true);
+    }
+
+    // 每帧：手柄的全局键（Start = 设置/返回）与战斗光标
+    public void PadUpdate() {
+        Gamepad g = Pads.Any();
+        if (!g.connected) { return; }
+        if (g.Pressed(Btn.Start)) { this.Escape(); return; }
+        if (this.paused) { if (g.Pressed(Pads.ConfirmButton())) { this.paused = false; } return; }
+        if (this.state == SBattle) { this.PadBattle(); }
+    }
+}

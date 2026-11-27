@@ -48,7 +48,7 @@ public class Bot {
         return sc;
     }
 
-    static BotPlan Best(Battle b) {
+    public static BotPlan Best(Battle b) {
         BotPlan best = null;
         double baseScore = Bot.Eval(b);
         for (int i = 0; i < b.units.Count; i = i + 1) {

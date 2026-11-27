@@ -123,14 +123,90 @@ public partial class Game {
         Battle b = this.battle;
         if (b.phase != Battle.PPlayer) { return; }
         Unit u = this.Sel();
-        if (code == 13 || code == 32) { this.EndTurn(); return; }
-        if (code == 90 || code == 8) { this.Undo(); return; }
-        if (code == 9) { this.NextHero(); return; }
-        if (code == 71 && u != null) { this.ToggleSkill(Defs.SkGuard); return; }
-        if (code >= 49 && code <= 52 && u != null) {
-            int k = code - 49;
-            if (k < u.skills.Count) { this.ToggleSkill(u.skills[k]); }
+        if (this.KeyIs("end_turn", code)) { this.EndTurn(); return; }
+        if (this.KeyIs("undo", code)) { this.Undo(); return; }
+        if (this.KeyIs("next_hero", code)) { this.NextHero(); return; }
+        if (u != null && this.KeyIs("guard", code)) { this.ToggleSkill(Defs.SkGuard); return; }
+        for (int k = 0; k < 4; k = k + 1) {
+            if (u != null && this.KeyIs("skill" + S.I(k + 1), code) && k < u.skills.Count) { this.ToggleSkill(u.skills[k]); return; }
         }
+        // 方向键也能移动棋盘光标（键盘玩家无需鼠标）
+        if (code >= 37 && code <= 40) {
+            this.MoveCursor(code == 37 ? 3 : (code == 38 ? 0 : (code == 39 ? 1 : 2)));
+        }
+    }
+
+    // ---------- 手柄 / 键盘：棋盘光标 ----------
+    public int cursor = -1;
+    public bool cursorMode;
+
+    void MoveCursor(int dir) {
+        this.cursorMode = true;
+        if (this.cursor < 0) {
+            Unit u = this.Sel();
+            this.cursor = u != null ? u.y * Battle.N + u.x : 7 * Battle.N + 3;
+            return;
+        }
+        int x = this.cursor % Battle.N + Dir.Dx(dir);
+        int y = this.cursor / Battle.N + Dir.Dy(dir);
+        if (Battle.InB(x, y)) { this.cursor = y * Battle.N + x; Sound.Step(); }
+    }
+
+    // 方向映射到屏幕：十字键「上」= 屏幕右上（棋盘 y-1），符合等轴测直觉
+    public void PadBattle() {
+        Battle b = this.battle;
+        Gamepad g = Pads.Any();
+        if (b == null || !g.connected) { return; }
+        if (g.NavRepeat(Btn.Up)) { this.MoveCursor(0); }
+        if (g.NavRepeat(Btn.Down)) { this.MoveCursor(2); }
+        if (g.NavRepeat(Btn.Left)) { this.MoveCursor(3); }
+        if (g.NavRepeat(Btn.Right)) { this.MoveCursor(1); }
+        if (b.phase != Battle.PPlayer) { return; }
+        Unit u = this.Sel();
+        if (g.Pressed(Pads.ConfirmButton())) {
+            if (this.cursor < 0) { this.MoveCursor(0); } else { this.BoardClick(this.cursor); }
+        }
+        if (g.Pressed(Pads.BackButton())) {
+            if (this.selSkill >= 0) { this.selSkill = -1; } else { this.Undo(); }
+        }
+        if (g.Pressed(Btn.North)) { this.NextHero(); this.CursorToSel(); }
+        if (g.Pressed(Btn.West) && u != null) { this.ToggleSkill(Defs.SkGuard); }
+        if ((g.Pressed(Btn.RB) || g.Pressed(Btn.LB)) && u != null) {
+            // 在可用招式间轮换（含守势）
+            List<int> list = new List<int>();
+            for (int i = 0; i < u.skills.Count; i = i + 1) { if (b.CanUse(u, u.skills[i])) { list.Add(u.skills[i]); } }
+            if (b.CanUse(u, Defs.SkGuard)) { list.Add(Defs.SkGuard); }
+            if (list.Count > 0) {
+                int cur = list.IndexOf(this.selSkill);
+                int step = g.Pressed(Btn.RB) ? 1 : -1;
+                int nx = cur < 0 ? (step > 0 ? 0 : list.Count - 1) : cur + step;
+                if (nx < 0 || nx >= list.Count) { this.selSkill = -1; }
+                else { this.selSkill = list[nx]; this.pvKey = -1; this.CursorToChoice(); }
+                Sound.Tick();
+            }
+        }
+        if (g.Pressed(Btn.Back)) { this.Undo(); }
+        if (g.Pressed(Btn.RT)) { this.EndTurn(); }
+    }
+
+    void CursorToSel() {
+        Unit u = this.Sel();
+        if (u != null) { this.cursor = u.y * Battle.N + u.x; this.cursorMode = true; }
+    }
+    // 选招后把光标放到第一个能打到敌人的落点
+    void CursorToChoice() {
+        Unit u = this.Sel();
+        if (u == null || this.selSkill < 0) { return; }
+        List<Choice> cs = this.battle.Choices(u, this.selSkill);
+        int pick = -1;
+        for (int i = 0; i < cs.Count && pick < 0; i = i + 1) {
+            for (int k = 0; k < cs[i].tiles.Count; k = k + 1) {
+                Unit o = this.battle.At(cs[i].tiles[k] % Battle.N, cs[i].tiles[k] / Battle.N);
+                if (o != null && o.hero == (Defs.Skill(this.selSkill).heal > 0 || Defs.Skill(this.selSkill).guardGain > 0)) { pick = i; break; }
+            }
+        }
+        if (pick < 0 && cs.Count > 0) { pick = 0; }
+        if (pick >= 0) { this.cursor = cs[pick].ay * Battle.N + cs[pick].ax; this.cursorMode = true; }
     }
 
     void ToggleSkill(int sk) {
@@ -229,6 +305,7 @@ public partial class Game {
         Art.Background(this.time, 0);
         int hover = Art.PickTile(this.mx, this.my);
         if (this.mx < 250 || this.mx > PanelRX - 4 || this.my > 600) { hover = -1; }
+        if (this.cursorMode) { hover = this.cursor; }
         this.hoverTile = hover;
         Unit sel = this.Sel();
         Unit hoverUnit = hover >= 0 ? b.At(hover % Battle.N, hover / Battle.N) : null;
@@ -295,7 +372,10 @@ public partial class Game {
                 G.IsoOutline(ax, ay, Art.TW / 2 - 5, Art.TH / 2 - 2.5, i == ci ? 0xFFFFF0A0 : 0xC0E0A030, 2);
             }
         }
-        if (hover >= 0) { G.IsoOutline(Art.TileX(hover % Battle.N, hover / Battle.N), Art.TileY(hover % Battle.N, hover / Battle.N), Art.TW / 2, Art.TH / 2, 0xA0FFFFFF, 1.5); }
+        if (hover >= 0) {
+            bool cur = this.cursorMode;
+            G.IsoOutline(Art.TileX(hover % Battle.N, hover / Battle.N), Art.TileY(hover % Battle.N, hover / Battle.N), Art.TW / 2, Art.TH / 2, cur ? 0xFFFFD060 : 0xA0FFFFFF, cur ? 3 : 1.5);
+        }
 
         // 3. 深度排序：道具与人物
         List<DrawItem> items = new List<DrawItem>();
@@ -548,7 +628,8 @@ public partial class Game {
             SkillDef s = Defs.Skill(sk);
             bool can = show == sel && b.CanUse(show, sk);
             bool on = this.selSkill == sk && show == sel;
-            bool hov = this.Hit(x + 10, by, w - 20, 62);
+            int rid = this.Reg("sk" + S.I(sk), x + 10, by, w - 20, 62);
+            bool hov = this.Hov(rid, x + 10, by, w - 20, 62);
             int bg = on ? 0xFFE0B050 : (hov && can ? 0xFFF8E8C0 : 0xFFEADCC0);
             G.RRect(x + 10, by, w - 20, 62, 6, can ? bg : 0xFFD8D0C0);
             G.RStroke(x + 10, by, w - 20, 62, 6, on ? Art.Red : 0x608A6A3A, on ? 2 : 1);
@@ -556,8 +637,7 @@ public partial class Game {
             G.TextL(x + 20, by + 16, "[" + key + "] " + s.name, can ? Art.Ink : 0xFF8A8078, 15, true);
             for (int q = 0; q < s.cost; q = q + 1) { G.Circle(x + w - 26 - q * 12, by + 15, 4, show.qi > q ? Art.Gold : 0xFF8A8078); }
             G.TextWrap(x + 20, by + 28, w - 44, Defs.SkillLine(sk), can ? Art.Ink2 : 0xFF9A9088, 12, 15);
-            if (hov && this.clicked && show == sel) {
-                this.clicked = false;
+            if (show == sel && this.Tap(rid, x + 10, by, w - 20, 62)) {
                 this.ToggleSkill(sk);
             }
             by = by + 66;
@@ -571,7 +651,8 @@ public partial class Game {
             Unit u = b.units[i];
             if (!u.hero) { continue; }
             HeroDef d = Defs.Hero(u.kind);
-            bool hov = this.Hit(x, 612, 226, 96);
+            int rid = this.Reg("pc" + S.I(u.uid), x, 612, 226, 96);
+            bool hov = this.Hov(rid, x, 612, 226, 96);
             bool sel = u.uid == this.selUid;
             G.Shadow(x, 616, 226, 96, 6, 10, 0x60000000);
             G.RGrad(x, 612, 226, 96, 6, sel ? 0xFFFFF4DA : 0xFFF0E6D0, sel ? 0xFFE8D0A0 : 0xFFDCCCAC);
@@ -590,7 +671,7 @@ public partial class Game {
                 string st = u.acted ? "已出招" : (u.moved ? "已移动" : "待命");
                 G.TextL(x + 66, 694, st + (u.guard > 0 ? "  架势 " + S.I(u.guard) : ""), u.acted ? Art.Ink2 : Art.Jade, 12, true);
             }
-            if (hov && this.clicked && u.alive) { this.clicked = false; this.selUid = u.uid; this.selSkill = -1; Sound.Tick(); }
+            if (u.alive && this.Tap(rid, x, 612, 226, 96)) { this.selUid = u.uid; this.selSkill = -1; Sound.Tick(); }
             x = x + 234;
         }
         bool pl = b.phase == Battle.PPlayer;
