@@ -303,7 +303,7 @@ public class RunState {
         if (!won) {
             this.over = true;
             this.won = false;
-            this.deathNode = MapNode.TypeLong(type) + "（第 " + S.I(this.Layer() + 1) + " 站）";
+            this.deathNode = (type < 0 ? "奇遇冲突" : MapNode.TypeLong(type)) + "（第 " + S.I(this.Layer() + 1) + " 站）";
             return;
         }
         if (type == MapNode.Boss) { this.over = true; this.won = true; return; }
