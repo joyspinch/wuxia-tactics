@@ -213,7 +213,7 @@
 - **设置**：「语言」页用 ◀ ▶ 切换，语言名用母语显示。切换后调用 `Defs.Reset()` / `Ach.Reset()`，数据表按新语言重建，即时生效。
 - **键名**：
   - 数据表（招式、人物、敌人、心法、兵器、门派、奇遇、成就）在 `Defs` / `Ach` / `Run` 里直接写字面键（如 `Loc.TOr("skill.21.name", "回风剑")`），`loc.py extract --write-pack` 能扫到，不需要手工维护动态键。
-  - 唯一的动态键是 `key.<ID>`（`KeyNames.Display`），由外部脚本补齐全部 105 个键位。
+  - 唯一的动态键是 `key.<ID>`（`KeyNames.Display`），由 `tools/loc-keys.py lang` 补齐全部 105 个键位。巡演脚本：`tools/loc-tour.sh <语言> [语言包目录]`。
 - **模板**：拼接句都改成了模板，包括意图、伤害预估、战报飘字、奇遇结果、结局和手柄提示。手柄提示用具名占位 `{a}{b}{x}{y}{lb}{rb}{rt}{start}`。4 个参数的模板走 `L.F4`。
 - **抽取命令**：`python3 -I ../common/platform/tools/loc.py extract src --pack lang/zh-Hans.json --write-pack --calls Loc.TOr,Loc.T,Loc.F,Loc.FOr,Loc.Fn,L.F4`
   - 默认 `--calls` 不含 `Loc.FOr`，所以必须带这个参数。
