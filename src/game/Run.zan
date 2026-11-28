@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using Platform;
+
 namespace Wx;
 
 // 队伍里的一名侠客（跨战斗持久）
@@ -39,20 +41,20 @@ public class MapNode {
     public bool visited;
     public MapNode() { this.next = new List<int>(); }
     public static string TypeName(int t) {
-        if (t == Fight) { return "战"; }
-        if (t == Elite) { return "精"; }
-        if (t == Event) { return "奇"; }
-        if (t == Shop) { return "商"; }
-        if (t == Inn) { return "憩"; }
-        return "首";
+        if (t == Fight) { return Loc.TOr("node.fight.short", "战"); }
+        if (t == Elite) { return Loc.TOr("node.elite.short", "精"); }
+        if (t == Event) { return Loc.TOr("node.event.short", "奇"); }
+        if (t == Shop) { return Loc.TOr("node.shop.short", "商"); }
+        if (t == Inn) { return Loc.TOr("node.inn.short", "憩"); }
+        return Loc.TOr("node.boss.short", "首");
     }
     public static string TypeLong(int t) {
-        if (t == Fight) { return "遭遇战"; }
-        if (t == Elite) { return "精英"; }
-        if (t == Event) { return "奇遇"; }
-        if (t == Shop) { return "集市"; }
-        if (t == Inn) { return "客栈"; }
-        return "首领";
+        if (t == Fight) { return Loc.TOr("node.fight.name", "遭遇战"); }
+        if (t == Elite) { return Loc.TOr("node.elite.name", "精英"); }
+        if (t == Event) { return Loc.TOr("node.event.name", "奇遇"); }
+        if (t == Shop) { return Loc.TOr("node.shop.name", "集市"); }
+        if (t == Inn) { return Loc.TOr("node.inn.name", "客栈"); }
+        return Loc.TOr("node.boss.name", "首领");
     }
 }
 
@@ -307,7 +309,7 @@ public class RunState {
         if (!won) {
             this.over = true;
             this.won = false;
-            this.deathNode = (type < 0 ? "奇遇冲突" : MapNode.TypeLong(type)) + "（第 " + S.I(this.Layer() + 1) + " 站）";
+            this.deathNode = Loc.FOr("run.death_node", "{0}（第 {1} 站）", type < 0 ? Loc.TOr("run.event_fight", "奇遇冲突") : MapNode.TypeLong(type), S.I(this.Layer() + 1));
             return;
         }
         if (type == MapNode.Boss) { this.over = true; this.won = true; return; }
@@ -415,39 +417,39 @@ public class RunState {
     // ---------- 奇遇 ----------
     public const int EventCount = 6;
     public string EventTitle() {
-        string[] t = new string[] { "落难侠客", "山间古洞", "路边赌摊", "采药老人", "无字残碑", "拦路小贼" };
+        string[] t = new string[] { Loc.TOr("event.0.title", "落难侠客"), Loc.TOr("event.1.title", "山间古洞"), Loc.TOr("event.2.title", "路边赌摊"), Loc.TOr("event.3.title", "采药老人"), Loc.TOr("event.4.title", "无字残碑"), Loc.TOr("event.5.title", "拦路小贼") };
         return t[this.eventId];
     }
     public string EventText() {
         int e = this.eventId;
-        if (e == 0) { return "林间躺着一名负伤的游侠，腰间佩刀尚在。他说：若肯带他一程，愿以刀相报。"; }
-        if (e == 1) { return "山壁上一个黑黢黢的洞口，隐约可见石壁上刻着招式图谱。洞里有机关的味道。"; }
-        if (e == 2) { return "树下摆着一张赌桌，庄家晃着骰盅：二十两押大小，赢了翻倍还多。"; }
-        if (e == 3) { return "一位采药老人背着竹篓，说他的草药能续筋接骨，只收些药钱。"; }
-        if (e == 4) { return "一块残碑上没有字，以掌抚之却有内息流转。参悟它要付出代价。"; }
-        return "三个毛贼拦在路中，嚷着要买路钱。";
+        if (e == 0) { return Loc.TOr("event.0.text", "林间躺着一名负伤的游侠，腰间佩刀尚在。他说：若肯带他一程，愿以刀相报。"); }
+        if (e == 1) { return Loc.TOr("event.1.text", "山壁上一个黑黢黢的洞口，隐约可见石壁上刻着招式图谱。洞里有机关的味道。"); }
+        if (e == 2) { return Loc.TOr("event.2.text", "树下摆着一张赌桌，庄家晃着骰盅：二十两押大小，赢了翻倍还多。"); }
+        if (e == 3) { return Loc.TOr("event.3.text", "一位采药老人背着竹篓，说他的草药能续筋接骨，只收些药钱。"); }
+        if (e == 4) { return Loc.TOr("event.4.text", "一块残碑上没有字，以掌抚之却有内息流转。参悟它要付出代价。"); }
+        return Loc.TOr("event.5.text", "三个毛贼拦在路中，嚷着要买路钱。");
     }
     public List<string> EventOptions() {
         List<string> o = new List<string>();
         int e = this.eventId;
         if (e == 0) {
-            if (this.party.Count < MaxParty) { o.Add("带上他（游侠「无名」入队）"); } else { o.Add("给他些伤药（他回赠 25 两）"); }
-            o.Add("视而不见");
+            if (this.party.Count < MaxParty) { o.Add(Loc.TOr("event.0.opt.join", "带上他（游侠「无名」入队）")); } else { o.Add(Loc.TOr("event.0.opt.give", "给他些伤药（他回赠 25 两）")); }
+            o.Add(Loc.TOr("event.0.opt.ignore", "视而不见"));
         } else if (e == 1) {
-            o.Add("让气血最多的人进去（−5 气血，得一本秘籍）");
-            o.Add("离开");
+            o.Add(Loc.TOr("event.1.opt.enter", "让气血最多的人进去（−5 气血，得一本秘籍）"));
+            o.Add(Loc.TOr("event.opt.leave", "离开"));
         } else if (e == 2) {
-            o.Add("押二十两（一半机会得五十两）");
-            o.Add("不赌");
+            o.Add(Loc.TOr("event.2.opt.bet", "押二十两（一半机会得五十两）"));
+            o.Add(Loc.TOr("event.2.opt.pass", "不赌"));
         } else if (e == 3) {
-            o.Add("买药（15 两，全队回 8 气血）");
-            o.Add("讨一服（气血最少的人回 4）");
+            o.Add(Loc.TOr("event.3.opt.buy", "买药（15 两，全队回 8 气血）"));
+            o.Add(Loc.TOr("event.3.opt.beg", "讨一服（气血最少的人回 4）"));
         } else if (e == 4) {
-            o.Add("参悟（全队气血上限 −2，得一门心法）");
-            o.Add("离开");
+            o.Add(Loc.TOr("event.4.opt.study", "参悟（全队气血上限 −2，得一门心法）"));
+            o.Add(Loc.TOr("event.opt.leave", "离开"));
         } else {
-            o.Add("动手（小规模战斗）");
-            o.Add("给 15 两");
+            o.Add(Loc.TOr("event.5.opt.fight", "动手（小规模战斗）"));
+            o.Add(Loc.TOr("event.5.opt.pay", "给 15 两"));
         }
         return o;
     }
@@ -463,48 +465,48 @@ public class RunState {
     public string ResolveEvent(int opt) {
         int e = this.eventId;
         this.offer = new List<Item>();
-        if (!this.EventOptionOk(opt)) { return "囊中羞涩。"; }
+        if (!this.EventOptionOk(opt)) { return Loc.TOr("event.poor", "囊中羞涩。"); }
         if (e == 0) {
-            if (opt == 1) { return "你们继续赶路。"; }
+            if (opt == 1) { return Loc.TOr("event.0.res.ignore", "你们继续赶路。"); }
             if (this.party.Count < MaxParty) {
                 Hero h = new Hero(9);
                 h.hp = h.maxHp - 4;
                 this.party.Add(h);
-                return "无名抱拳：此刀从此为诸位所用。";
+                return Loc.TOr("event.0.res.join", "无名抱拳：此刀从此为诸位所用。");
             }
             this.gold = this.gold + 25;
-            return "游侠留下一袋碎银，飘然而去。";
+            return Loc.TOr("event.0.res.give", "游侠留下一袋碎银，飘然而去。");
         }
         if (e == 1) {
-            if (opt == 1) { return "你们没有冒险。"; }
+            if (opt == 1) { return Loc.TOr("event.1.res.leave", "你们没有冒险。"); }
             int best = 0;
             for (int i = 1; i < this.party.Count; i = i + 1) { if (this.party[i].hp > this.party[best].hp) { best = i; } }
             Hero h = this.party[best];
             h.hp = Math.Max(1, h.hp - 5);
             List<int> ls = Defs.LearnableSkills();
             this.offer.Add(new Item(0, ls[this.rng.Range(ls.Count)]));
-            return h.Name() + "带着伤出来，手里攥着一卷图谱。";
+            return Loc.FOr("event.1.res.enter", "{0}带着伤出来，手里攥着一卷图谱。", h.Name());
         }
         if (e == 2) {
-            if (opt == 1) { return "你们摇摇头走开了。"; }
+            if (opt == 1) { return Loc.TOr("event.2.res.pass", "你们摇摇头走开了。"); }
             this.gold = this.gold - 20;
-            if (this.rng.Range(2) == 0) { this.gold = this.gold + 50; return "开大！赢了五十两。"; }
-            return "开小。二十两打了水漂。";
+            if (this.rng.Range(2) == 0) { this.gold = this.gold + 50; return Loc.TOr("event.2.res.win", "开大！赢了五十两。"); }
+            return Loc.TOr("event.2.res.lose", "开小。二十两打了水漂。");
         }
         if (e == 3) {
             if (opt == 0) {
                 this.gold = this.gold - 15;
                 for (int i = 0; i < this.party.Count; i = i + 1) { Hero h = this.party[i]; h.hp = Math.Min(h.maxHp, h.hp + 8); }
-                return "药香满口，伤势好了大半。";
+                return Loc.TOr("event.3.res.buy", "药香满口，伤势好了大半。");
             }
             int lo = 0;
             for (int i = 1; i < this.party.Count; i = i + 1) { if (this.party[i].hp < this.party[lo].hp) { lo = i; } }
             Hero w = this.party[lo];
             w.hp = Math.Min(w.maxHp, w.hp + 4);
-            return "老人塞给" + w.Name() + "一把草药。";
+            return Loc.FOr("event.3.res.beg", "老人塞给{0}一把草药。", w.Name());
         }
         if (e == 4) {
-            if (opt == 1) { return "残碑无言。"; }
+            if (opt == 1) { return Loc.TOr("event.4.res.leave", "残碑无言。"); }
             for (int i = 0; i < this.party.Count; i = i + 1) {
                 Hero h = this.party[i];
                 h.maxHp = Math.Max(4, h.maxHp - 2);
@@ -514,9 +516,9 @@ public class RunState {
                 int m = this.rng.Range(Defs.ManualCount);
                 if (!this.Has(m)) { this.offer.Add(new Item(2, m)); break; }
             }
-            return "内息翻涌，一门心法烙进了脑海。";
+            return Loc.TOr("event.4.res.study", "内息翻涌，一门心法烙进了脑海。");
         }
-        if (opt == 1) { this.gold = this.gold - 15; return "毛贼掂着银子让开了路。"; }
+        if (opt == 1) { this.gold = this.gold - 15; return Loc.TOr("event.5.res.pay", "毛贼掂着银子让开了路。"); }
         return "FIGHT";
     }
 

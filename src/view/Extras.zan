@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using Pad;
 
+using Platform;
+
 namespace Wx;
 
 // 成就列表、手柄按钮提示
@@ -12,35 +14,44 @@ public partial class Game {
         MetaData m = this.profile.data;
         int got = 0;
         for (int i = 0; i < Ach.Count(); i = i + 1) { if (m.Has(Ach.Id(i))) { got = got + 1; } }
-        G.TextShadowC(640, 66, "成就　" + S.I(got) + " / " + S.I(Ach.Count()), Art.Ink, 28, 0x30000000, 2);
+        G.FitShadowC(640, 66, 900, Loc.FOr("ach.title", "成就　{0} / {1}", S.I(got), S.I(Ach.Count())), Art.Ink, 28, 0x30000000, 2);
         for (int i = 0; i < Ach.Count(); i = i + 1) {
             double x = 170 + (i % 3) * 320; double y = 100 + (i / 3) * 76;
             bool has = m.Has(Ach.Id(i));
             G.RRect(x, y, 300, 66, 6, has ? 0xFFF8E8C0 : 0xFFE0D6C4);
             G.RStroke(x, y, 300, 66, 6, has ? Art.Gold : 0x608A6A3A, has ? 2 : 1);
-            if (has) { Art.Seal(x + 32, y + 33, 40, "得", 1); } else { G.Circle(x + 32, y + 33, 18, 0x30000000); }
-            G.TextL(x + 62, y + 22, Ach.Name(i), has ? Art.Ink : 0xFF8A8078, 16, true);
-            G.TextWrap(x + 62, y + 36, 230, Ach.Desc(i), has ? Art.Ink2 : 0xFF9A9088, 12, 15);
+            if (has) { Art.Seal(x + 32, y + 33, 40, "得", 1); /* 印章装饰，各语言保留汉字 */ } else { G.Circle(x + 32, y + 33, 18, 0x30000000); }
+            G.FitL(x + 62, y + 22, 230, Ach.Name(i), has ? Art.Ink : 0xFF8A8078, 16, true);
+            G.TextBox(x + 62, y + 34, 230, 30, Ach.Desc(i), has ? Art.Ink2 : 0xFF9A9088, 12, false, 0);
         }
-        if (this.Btn("achback", 540, 640, 200, 44, "返回", Art.Red, true, 17)) { this.Go(SMenu); }
+        if (this.Btn("achback", 540, 640, 200, 44, Loc.TOr("common.back", "返回"), Art.Red, true, 17)) { this.Go(SMenu); }
     }
 
     string PadKey(int b) { return Glyph.Label(Pads.ActiveLayout(), b); }
+    List<string> PadNames() {
+        List<string> n = new List<string>();
+        n.Add("a"); n.Add("b"); n.Add("x"); n.Add("y"); n.Add("lb"); n.Add("rb"); n.Add("rt"); n.Add("start");
+        return n;
+    }
+    List<string> PadVals() {
+        List<string> v = new List<string>();
+        v.Add(this.PadKey(Pads.ConfirmButton())); v.Add(this.PadKey(Pads.BackButton())); v.Add(this.PadKey(Btn.West)); v.Add(this.PadKey(Btn.North));
+        v.Add(this.PadKey(Btn.LB)); v.Add(this.PadKey(Btn.RB)); v.Add(this.PadKey(Btn.RT)); v.Add(this.PadKey(Btn.Start));
+        return v;
+    }
 
     // 手柄在用时，屏幕底部显示按钮提示
     void DrawPadHints() {
         if (!Pads.UsingPad()) { return; }
         string s;
         if (this.state == SBattle) {
-            s = this.PadKey(Pads.ConfirmButton()) + " 选择/走位/出招　" + this.PadKey(Pads.BackButton()) + " 取消·撤销　"
-                + this.PadKey(Btn.West) + " 守势　" + this.PadKey(Btn.North) + " 换人　"
-                + this.PadKey(Btn.LB) + "/" + this.PadKey(Btn.RB) + " 换招　" + this.PadKey(Btn.RT) + " 收招　" + this.PadKey(Btn.Start) + " 设置";
+            s = Loc.FormatNamed(Loc.TOr("pad.hints.battle", "{a} 选择/走位/出招　{b} 取消·撤销　{x} 守势　{y} 换人　{lb}/{rb} 换招　{rt} 收招　{start} 设置"), this.PadNames(), this.PadVals());
         } else {
-            s = "十字键 移动焦点　" + this.PadKey(Pads.ConfirmButton()) + " 确认　" + this.PadKey(Pads.BackButton()) + " 返回　" + this.PadKey(Btn.Start) + " 设置";
+            s = Loc.FormatNamed(Loc.TOr("pad.hints.menu", "十字键 移动焦点　{a} 确认　{b} 返回　{start} 设置"), this.PadNames(), this.PadVals());
         }
-        double w = G.Measure(s, 14) + 30;
+        double w = Math.Min(1240, G.Measure(s, 14) + 30);
         G.RRect(640 - w / 2, 2, w, 26, 6, 0xC0201C1A);
-        G.TextC(640, 15, s, 0xFFFFE8C0, 14, true);
+        G.FitC(640, 15, w - 20, s, 0xFFFFE8C0, 14, true);
     }
 
     // 每帧：手柄的全局键（Start = 设置/返回）与战斗光标

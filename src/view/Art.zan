@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using Platform;
+
 namespace Wx;
 
 // 全部程序化美术：水墨背景、棋盘、人物剪影、面板、按钮、图标。
@@ -74,7 +76,13 @@ public class Art {
         G.Shadow(x, y + 3, w, h, 6, 8, 0x60000000);
         G.RGrad(x, y - (hover && enabled ? 2 : 0), w, h, 6, top, bot);
         G.RStroke(x + 2, y + 2 - (hover && enabled ? 2 : 0), w - 4, h - 4, 4, 0x40FFFFFF, 1);
-        G.TextC(x + w / 2, y + h / 2 - (hover && enabled ? 2 : 0), label, enabled ? 0xFFFFF6E0 : 0xFFD8D0C8, fontSize, true);
+        int tc = enabled ? 0xFFFFF6E0 : 0xFFD8D0C8;
+        double ly = y - (hover && enabled ? 2 : 0);
+        if (G.Measure(label, fontSize) <= w - 14) { G.TextC(x + w / 2, ly + h / 2, label, tc, fontSize, true); return; }
+        // 外文太长：两行或缩字号（TextFit）
+        FitResult r = TextFit.Fit(label, w - 14, h - 6, fontSize, Math.Max(9, fontSize * G.MinScale), G.Measure);
+        double ty = ly + (h - r.height) / 2 + r.lineHeight * 0.5;
+        for (int i = 0; i < r.lines.Count; i = i + 1) { G.TextC(x + w / 2, ty + i * r.lineHeight, r.lines[i], tc, r.size, true); }
     }
 
     public static void Seal(double cx, double cy, double size, string text, double alpha) {
@@ -86,7 +94,7 @@ public class Art {
             G.TextC(cx, cy - size * 0.2, ch[0], G.A(0xFFFFEFE0, alpha), size * 0.36, true);
             G.TextC(cx, cy + size * 0.2, ch[1], G.A(0xFFFFEFE0, alpha), size * 0.36, true);
         } else {
-            G.TextC(cx, cy, text, G.A(0xFFFFEFE0, alpha), size * 0.5, true);
+            G.FitC(cx, cy, size * 0.78, text, G.A(0xFFFFEFE0, alpha), size * 0.5, true);
         }
     }
 
@@ -323,12 +331,13 @@ public class Art {
         G.RGrad(x, y, w, h, 8, G.A(0xFFF8F1E0, a), G.A(0xFFE6D8BA, a));
         G.RStroke(x, y, w, h, 8, hover ? 0xFFD9AE55 : G.A(0xFF8A6A3A, a), hover ? 3 : 1.5);
         int col = Art.ItemColor(it.type);
-        G.RRect(x + 10, y + 10, 46, 20, 4, G.A(col, a));
-        G.TextC(x + 33, y + 20, it.TypeName(), 0xFFFFF6E0, 12, true);
+        double tw = Math.Min(w - 90, Math.Max(46, G.Measure(it.TypeName(), 12) + 12));
+        G.RRect(x + 10, y + 10, tw, 20, 4, G.A(col, a));
+        G.FitC(x + 10 + tw / 2, y + 20, tw - 6, it.TypeName(), 0xFFFFF6E0, 12, true);
         G.Circle(x + w / 2, y + 74, 28, G.A(G.Lerp(col, 0xFFFFFFFF, 0.75), a));
         G.Ring(x + w / 2, y + 74, 28, G.A(col, a), 2);
         G.TextC(x + w / 2, y + 74, Txt.First(it.Name()), G.A(col, a), 28, true);
-        G.TextC(x + w / 2, y + 122, it.Name(), G.A(Ink, a), 18, true);
-        G.TextWrap(x + 12, y + 140, w - 24, it.Desc(), G.A(Ink2, a), 13, 18);
+        G.FitC(x + w / 2, y + 122, w - 16, it.Name(), G.A(Ink, a), 18, true);
+        G.TextBox(x + 12, y + 140, w - 24, h - 148, it.Desc(), G.A(Ink2, a), 13, false, 0);
     }
 }

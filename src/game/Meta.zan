@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using Platform;
+
 namespace Wx;
 
 // 局外进度（纯数据，可无头测试）：战绩、声望、累计统计、已得成就。
@@ -103,30 +105,31 @@ public class Ach {
     static List<string> descs;
 
     static void A(string id, string name, string desc) { Ach.ids.Add(id); Ach.names.Add(name); Ach.descs.Add(desc); }
+    public static void Reset() { Ach.ids = null; }
     static void Init() {
         if (Ach.ids != null) { return; }
         Ach.ids = new List<string>(); Ach.names = new List<string>(); Ach.descs = new List<string>();
-        A("first_blood", "初出茅庐", "赢下第一场战斗");
-        A("clear_ch1", "平定黑风岭", "击败黑风寨主");
-        A("clear_qingya", "青崖传人", "以青崖剑派通关");
-        A("clear_tieyi", "铁衣传人", "以铁衣门通关");
-        A("clear_baicao", "百草传人", "以百草谷通关");
-        A("boss_nodmg", "毫发无伤", "首领战中我方没有掉一滴血");
-        A("cliff", "万丈深渊", "把敌人推下悬崖");
-        A("friendly", "借刀杀人", "让敌人的招式打死它的同伴");
-        A("flank5", "前后夹击", "一场战斗中夹击 5 次");
-        A("combo3", "三人合击", "一招同时得到两名同伴的合击加成");
-        A("interrupt", "点穴截脉", "用眩晕打断一次敌人出招");
-        A("block_wave", "截住援军", "站在落点上截住一次援军");
-        A("elite3", "精英猎手", "一局内击败 3 场精英战");
-        A("full_party", "四海之内", "小队凑齐 4 人");
-        A("manuals4", "心法大成", "一局内同时持有 4 门心法");
-        A("rich", "富甲一方", "同时持有 150 两银子");
-        A("fast", "速战速决", "2 回合内赢下一场遭遇战或精英战");
-        A("no_down", "全员健在", "通关且整局无人倒地");
-        A("impact_kill", "撞墙而亡", "用撞击伤害击倒敌人");
-        A("kills100", "百人斩", "累计击败 100 名敌人");
-        A("runs10", "江湖老手", "闯荡江湖 10 回");
+        A("first_blood", Loc.TOr("ach.first_blood.name", "初出茅庐"), Loc.TOr("ach.first_blood.desc", "赢下第一场战斗"));
+        A("clear_ch1", Loc.TOr("ach.clear_ch1.name", "平定黑风岭"), Loc.TOr("ach.clear_ch1.desc", "击败黑风寨主"));
+        A("clear_qingya", Loc.TOr("ach.clear_qingya.name", "青崖传人"), Loc.TOr("ach.clear_qingya.desc", "以青崖剑派通关"));
+        A("clear_tieyi", Loc.TOr("ach.clear_tieyi.name", "铁衣传人"), Loc.TOr("ach.clear_tieyi.desc", "以铁衣门通关"));
+        A("clear_baicao", Loc.TOr("ach.clear_baicao.name", "百草传人"), Loc.TOr("ach.clear_baicao.desc", "以百草谷通关"));
+        A("boss_nodmg", Loc.TOr("ach.boss_nodmg.name", "毫发无伤"), Loc.TOr("ach.boss_nodmg.desc", "首领战中我方没有掉一滴血"));
+        A("cliff", Loc.TOr("ach.cliff.name", "万丈深渊"), Loc.TOr("ach.cliff.desc", "把敌人推下悬崖"));
+        A("friendly", Loc.TOr("ach.friendly.name", "借刀杀人"), Loc.TOr("ach.friendly.desc", "让敌人的招式打死它的同伴"));
+        A("flank5", Loc.TOr("ach.flank5.name", "前后夹击"), Loc.TOr("ach.flank5.desc", "一场战斗中夹击 5 次"));
+        A("combo3", Loc.TOr("ach.combo3.name", "三人合击"), Loc.TOr("ach.combo3.desc", "一招同时得到两名同伴的合击加成"));
+        A("interrupt", Loc.TOr("ach.interrupt.name", "点穴截脉"), Loc.TOr("ach.interrupt.desc", "用眩晕打断一次敌人出招"));
+        A("block_wave", Loc.TOr("ach.block_wave.name", "截住援军"), Loc.TOr("ach.block_wave.desc", "站在落点上截住一次援军"));
+        A("elite3", Loc.TOr("ach.elite3.name", "精英猎手"), Loc.TOr("ach.elite3.desc", "一局内击败 3 场精英战"));
+        A("full_party", Loc.TOr("ach.full_party.name", "四海之内"), Loc.TOr("ach.full_party.desc", "小队凑齐 4 人"));
+        A("manuals4", Loc.TOr("ach.manuals4.name", "心法大成"), Loc.TOr("ach.manuals4.desc", "一局内同时持有 4 门心法"));
+        A("rich", Loc.TOr("ach.rich.name", "富甲一方"), Loc.TOr("ach.rich.desc", "同时持有 150 两银子"));
+        A("fast", Loc.TOr("ach.fast.name", "速战速决"), Loc.TOr("ach.fast.desc", "2 回合内赢下一场遭遇战或精英战"));
+        A("no_down", Loc.TOr("ach.no_down.name", "全员健在"), Loc.TOr("ach.no_down.desc", "通关且整局无人倒地"));
+        A("impact_kill", Loc.TOr("ach.impact_kill.name", "撞墙而亡"), Loc.TOr("ach.impact_kill.desc", "用撞击伤害击倒敌人"));
+        A("kills100", Loc.TOr("ach.kills100.name", "百人斩"), Loc.TOr("ach.kills100.desc", "累计击败 100 名敌人"));
+        A("runs10", Loc.TOr("ach.runs10.name", "江湖老手"), Loc.TOr("ach.runs10.desc", "闯荡江湖 10 回"));
     }
     public static int Count() { Ach.Init(); return Ach.ids.Count; }
     public static string Id(int i) { Ach.Init(); return Ach.ids[i]; }

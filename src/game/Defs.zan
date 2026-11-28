@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using Platform;
+
 namespace Wx;
 
 // 招式形状
@@ -88,9 +90,9 @@ public class Item {
         return Defs.ManualDesc(this.id);
     }
     public string TypeName() {
-        if (this.type == 0) { return "秘籍"; }
-        if (this.type == 1) { return "兵器"; }
-        return "心法";
+        if (this.type == 0) { return Loc.TOr("item.type.manual", "秘籍"); }
+        if (this.type == 1) { return Loc.TOr("item.type.weapon", "兵器"); }
+        return Loc.TOr("item.type.art", "心法");
     }
     public int Price() {
         if (this.type == 0) { return 34; }
@@ -147,91 +149,91 @@ public class Defs {
         if (Defs.skills != null) { return; }
         Defs.skills = new List<SkillDef>();
         SkillDef s;
-        s = Add(0, "守势", Pat.Self, 0, 0, 0, "原地运功，架势 +2"); s.guardGain = 2;
+        s = Add(0, Loc.TOr("skill.0.name", "守势"), Pat.Self, 0, 0, 0, Loc.TOr("skill.0.desc", "原地运功，架势 +2")); s.guardGain = 2;
         // 门派招式
-        Add(1, "刺", Pat.Adj, 2, 0, 0, "相邻一格");
-        Add(2, "剑气", Pat.Line2, 2, 0, 1, "前方两格");
-        Add(3, "戳", Pat.Adj, 2, 0, 0, "相邻一格");
-        Add(4, "突刺", Pat.Adj, 2, 2, 1, "相邻一格，击退 2");
-        s = Add(5, "飞针", Pat.Proj, 1, 0, 0, "直线 4 格内第一个敌人"); s.range = 4;
-        s = Add(6, "透骨钉", Pat.Proj, 3, 0, 2, "直线 4 格内第一个敌人"); s.range = 4;
-        Add(7, "拳", Pat.Adj, 2, 0, 0, "相邻一格");
-        Add(8, "崩拳", Pat.Adj, 2, 2, 1, "相邻一格，击退 2");
-        Add(9, "劈", Pat.Adj, 3, 0, 0, "相邻一格");
-        Add(10, "横扫", Pat.Arc, 2, 0, 1, "前方横扫三格");
-        Add(11, "棍扫", Pat.Adj, 2, 1, 0, "相邻一格，击退 1");
-        s = Add(12, "护法", Pat.Ally, 0, 0, 1, "2 格内一名同伴架势 +4"); s.range = 2; s.guardGain = 4;
-        s = Add(13, "银针", Pat.Proj, 1, 0, 0, "直线 3 格内第一个敌人"); s.range = 3;
-        s = Add(14, "回春针", Pat.Ally, 0, 0, 2, "3 格内一名同伴回复 4 气血"); s.range = 3; s.heal = 4;
-        s = Add(15, "毒镖", Pat.Proj, 1, 0, 0, "直线 4 格，中毒 1"); s.range = 4; s.poison = 1;
-        s = Add(16, "毒雾", Pat.PointPlus, 0, 0, 2, "3 格内十字区域，中毒 2"); s.range = 3; s.poison = 2;
-        s = Add(17, "拨弦", Pat.Proj, 1, 1, 0, "直线 4 格，击退 1"); s.range = 4;
-        Add(18, "音波", Pat.Line3, 1, 1, 1, "前方三格，各击退 1");
-        Add(19, "斩", Pat.Adj, 3, 0, 0, "相邻一格");
-        s = Add(20, "踏风斩", Pat.Adj, 2, 0, 1, "相邻一格，出招后可再移动"); s.moveAfter = true;
+        Add(1, Loc.TOr("skill.1.name", "刺"), Pat.Adj, 2, 0, 0, Loc.TOr("skill.1.desc", "相邻一格"));
+        Add(2, Loc.TOr("skill.2.name", "剑气"), Pat.Line2, 2, 0, 1, Loc.TOr("skill.2.desc", "前方两格"));
+        Add(3, Loc.TOr("skill.3.name", "戳"), Pat.Adj, 2, 0, 0, Loc.TOr("skill.3.desc", "相邻一格"));
+        Add(4, Loc.TOr("skill.4.name", "突刺"), Pat.Adj, 2, 2, 1, Loc.TOr("skill.4.desc", "相邻一格，击退 2"));
+        s = Add(5, Loc.TOr("skill.5.name", "飞针"), Pat.Proj, 1, 0, 0, Loc.TOr("skill.5.desc", "直线 4 格内第一个敌人")); s.range = 4;
+        s = Add(6, Loc.TOr("skill.6.name", "透骨钉"), Pat.Proj, 3, 0, 2, Loc.TOr("skill.6.desc", "直线 4 格内第一个敌人")); s.range = 4;
+        Add(7, Loc.TOr("skill.7.name", "拳"), Pat.Adj, 2, 0, 0, Loc.TOr("skill.7.desc", "相邻一格"));
+        Add(8, Loc.TOr("skill.8.name", "崩拳"), Pat.Adj, 2, 2, 1, Loc.TOr("skill.8.desc", "相邻一格，击退 2"));
+        Add(9, Loc.TOr("skill.9.name", "劈"), Pat.Adj, 3, 0, 0, Loc.TOr("skill.9.desc", "相邻一格"));
+        Add(10, Loc.TOr("skill.10.name", "横扫"), Pat.Arc, 2, 0, 1, Loc.TOr("skill.10.desc", "前方横扫三格"));
+        Add(11, Loc.TOr("skill.11.name", "棍扫"), Pat.Adj, 2, 1, 0, Loc.TOr("skill.11.desc", "相邻一格，击退 1"));
+        s = Add(12, Loc.TOr("skill.12.name", "护法"), Pat.Ally, 0, 0, 1, Loc.TOr("skill.12.desc", "2 格内一名同伴架势 +4")); s.range = 2; s.guardGain = 4;
+        s = Add(13, Loc.TOr("skill.13.name", "银针"), Pat.Proj, 1, 0, 0, Loc.TOr("skill.13.desc", "直线 3 格内第一个敌人")); s.range = 3;
+        s = Add(14, Loc.TOr("skill.14.name", "回春针"), Pat.Ally, 0, 0, 2, Loc.TOr("skill.14.desc", "3 格内一名同伴回复 4 气血")); s.range = 3; s.heal = 4;
+        s = Add(15, Loc.TOr("skill.15.name", "毒镖"), Pat.Proj, 1, 0, 0, Loc.TOr("skill.15.desc", "直线 4 格，中毒 1")); s.range = 4; s.poison = 1;
+        s = Add(16, Loc.TOr("skill.16.name", "毒雾"), Pat.PointPlus, 0, 0, 2, Loc.TOr("skill.16.desc", "3 格内十字区域，中毒 2")); s.range = 3; s.poison = 2;
+        s = Add(17, Loc.TOr("skill.17.name", "拨弦"), Pat.Proj, 1, 1, 0, Loc.TOr("skill.17.desc", "直线 4 格，击退 1")); s.range = 4;
+        Add(18, Loc.TOr("skill.18.name", "音波"), Pat.Line3, 1, 1, 1, Loc.TOr("skill.18.desc", "前方三格，各击退 1"));
+        Add(19, Loc.TOr("skill.19.name", "斩"), Pat.Adj, 3, 0, 0, Loc.TOr("skill.19.desc", "相邻一格"));
+        s = Add(20, Loc.TOr("skill.20.name", "踏风斩"), Pat.Adj, 2, 0, 1, Loc.TOr("skill.20.desc", "相邻一格，出招后可再移动")); s.moveAfter = true;
         // 秘籍
-        s = Add(21, "回风剑", Pat.Arc, 2, 1, 2, "前方横扫三格，击退 1"); s.learnable = true;
-        s = Add(22, "铁山靠", Pat.Adj, 1, 3, 1, "相邻一格，击退 3"); s.learnable = true;
-        s = Add(23, "金钟罩", Pat.Self, 0, 0, 1, "自身架势 +5"); s.guardGain = 5; s.learnable = true;
-        s = Add(24, "凌空掌", Pat.Gap, 2, 1, 1, "隔一格打击，击退 1"); s.learnable = true;
-        s = Add(25, "点穴手", Pat.Adj, 1, 0, 2, "相邻一格，眩晕（取消其出招）"); s.stun = true; s.learnable = true;
-        s = Add(26, "连环腿", Pat.Adj, 3, 0, 1, "相邻一格"); s.learnable = true;
-        s = Add(27, "燕返", Pat.Adj, 2, 0, 1, "相邻一格，出招后可再移动"); s.moveAfter = true; s.learnable = true;
-        s = Add(28, "狮吼功", Pat.Around4, 1, 1, 2, "周身四格，各击退 1"); s.learnable = true;
-        s = Add(29, "流星镖", Pat.Proj, 2, 1, 1, "直线 6 格，击退 1"); s.range = 6; s.learnable = true;
-        s = Add(30, "天罗地网", Pat.PointPlus, 1, 0, 2, "2–3 格外十字区域"); s.range = 3; s.minRange = 2; s.learnable = true;
-        s = Add(31, "千斤坠", Pat.Around8, 2, 0, 3, "周身八格"); s.learnable = true;
-        s = Add(32, "擒龙手", Pat.Proj, 1, -3, 1, "直线 4 格，拉近 3"); s.range = 4; s.learnable = true;
+        s = Add(21, Loc.TOr("skill.21.name", "回风剑"), Pat.Arc, 2, 1, 2, Loc.TOr("skill.21.desc", "前方横扫三格，击退 1")); s.learnable = true;
+        s = Add(22, Loc.TOr("skill.22.name", "铁山靠"), Pat.Adj, 1, 3, 1, Loc.TOr("skill.22.desc", "相邻一格，击退 3")); s.learnable = true;
+        s = Add(23, Loc.TOr("skill.23.name", "金钟罩"), Pat.Self, 0, 0, 1, Loc.TOr("skill.23.desc", "自身架势 +5")); s.guardGain = 5; s.learnable = true;
+        s = Add(24, Loc.TOr("skill.24.name", "凌空掌"), Pat.Gap, 2, 1, 1, Loc.TOr("skill.24.desc", "隔一格打击，击退 1")); s.learnable = true;
+        s = Add(25, Loc.TOr("skill.25.name", "点穴手"), Pat.Adj, 1, 0, 2, Loc.TOr("skill.25.desc", "相邻一格，眩晕（取消其出招）")); s.stun = true; s.learnable = true;
+        s = Add(26, Loc.TOr("skill.26.name", "连环腿"), Pat.Adj, 3, 0, 1, Loc.TOr("skill.26.desc", "相邻一格")); s.learnable = true;
+        s = Add(27, Loc.TOr("skill.27.name", "燕返"), Pat.Adj, 2, 0, 1, Loc.TOr("skill.27.desc", "相邻一格，出招后可再移动")); s.moveAfter = true; s.learnable = true;
+        s = Add(28, Loc.TOr("skill.28.name", "狮吼功"), Pat.Around4, 1, 1, 2, Loc.TOr("skill.28.desc", "周身四格，各击退 1")); s.learnable = true;
+        s = Add(29, Loc.TOr("skill.29.name", "流星镖"), Pat.Proj, 2, 1, 1, Loc.TOr("skill.29.desc", "直线 6 格，击退 1")); s.range = 6; s.learnable = true;
+        s = Add(30, Loc.TOr("skill.30.name", "天罗地网"), Pat.PointPlus, 1, 0, 2, Loc.TOr("skill.30.desc", "2–3 格外十字区域")); s.range = 3; s.minRange = 2; s.learnable = true;
+        s = Add(31, Loc.TOr("skill.31.name", "千斤坠"), Pat.Around8, 2, 0, 3, Loc.TOr("skill.31.desc", "周身八格")); s.learnable = true;
+        s = Add(32, Loc.TOr("skill.32.name", "擒龙手"), Pat.Proj, 1, -3, 1, Loc.TOr("skill.32.desc", "直线 4 格，拉近 3")); s.range = 4; s.learnable = true;
         // 敌方招式
-        Add(40, "砍", Pat.Adj, 2, 0, 0, "相邻一格");
-        Add(41, "横劈", Pat.Arc, 2, 0, 0, "前方横扫三格");
-        s = Add(42, "射箭", Pat.Proj, 2, 0, 0, "直线射击，命中第一个单位"); s.range = 6;
-        Add(43, "枪刺", Pat.Line2, 2, 0, 0, "前方两格");
-        Add(44, "盾击", Pat.Adj, 2, 1, 0, "相邻一格，击退 1");
-        Add(45, "撕咬", Pat.Adj, 2, 0, 0, "相邻一格");
-        s = Add(46, "火药", Pat.PointPlus, 2, 0, 0, "2–4 格外十字爆炸"); s.range = 4; s.minRange = 2;
-        Add(47, "背刺", Pat.Adj, 4, 0, 0, "相邻一格，重击");
-        s = Add(48, "摄魂", Pat.Point, 2, 0, 0, "锁定 4 格内一人，吸走 2 内力"); s.range = 4; s.drainQi = 2; s.lockOn = true;
-        Add(49, "鼓槌", Pat.Adj, 1, 0, 0, "相邻一格");
-        s = Add(50, "冲撞", Pat.Charge, 3, 1, 0, "直线冲锋，撞到的单位受伤并击退 1"); s.range = 7;
-        Add(51, "双斩", Pat.Arc, 3, 0, 0, "前方横扫三格");
-        Add(52, "震地", Pat.Around8, 3, 0, 0, "周身八格");
-        s = Add(53, "毒瘴", Pat.PointPlus, 1, 0, 0, "锁定 3 格内一人，十字毒瘴，中毒 3"); s.range = 3; s.poison = 3; s.lockOn = true;
-        Add(54, "开山斧", Pat.Line3, 4, 1, 0, "前方三格，击退 1");
-        Add(55, "召集", Pat.Summon, 0, 0, 0, "召来两名喽啰");
-        Add(56, "旋风斩", Pat.Around8, 3, 0, 0, "周身八格");
-        s = Add(58, "瞄准", Pat.Point, 3, 0, 0, "锁定 5 格内一人"); s.range = 5; s.lockOn = true;
-        Add(57, "喘息", Pat.Self, 0, 0, 0, "本回合不出招——破绽！");
+        Add(40, Loc.TOr("skill.40.name", "砍"), Pat.Adj, 2, 0, 0, Loc.TOr("skill.40.desc", "相邻一格"));
+        Add(41, Loc.TOr("skill.41.name", "横劈"), Pat.Arc, 2, 0, 0, Loc.TOr("skill.41.desc", "前方横扫三格"));
+        s = Add(42, Loc.TOr("skill.42.name", "射箭"), Pat.Proj, 2, 0, 0, Loc.TOr("skill.42.desc", "直线射击，命中第一个单位")); s.range = 6;
+        Add(43, Loc.TOr("skill.43.name", "枪刺"), Pat.Line2, 2, 0, 0, Loc.TOr("skill.43.desc", "前方两格"));
+        Add(44, Loc.TOr("skill.44.name", "盾击"), Pat.Adj, 2, 1, 0, Loc.TOr("skill.44.desc", "相邻一格，击退 1"));
+        Add(45, Loc.TOr("skill.45.name", "撕咬"), Pat.Adj, 2, 0, 0, Loc.TOr("skill.45.desc", "相邻一格"));
+        s = Add(46, Loc.TOr("skill.46.name", "火药"), Pat.PointPlus, 2, 0, 0, Loc.TOr("skill.46.desc", "2–4 格外十字爆炸")); s.range = 4; s.minRange = 2;
+        Add(47, Loc.TOr("skill.47.name", "背刺"), Pat.Adj, 4, 0, 0, Loc.TOr("skill.47.desc", "相邻一格，重击"));
+        s = Add(48, Loc.TOr("skill.48.name", "摄魂"), Pat.Point, 2, 0, 0, Loc.TOr("skill.48.desc", "锁定 4 格内一人，吸走 2 内力")); s.range = 4; s.drainQi = 2; s.lockOn = true;
+        Add(49, Loc.TOr("skill.49.name", "鼓槌"), Pat.Adj, 1, 0, 0, Loc.TOr("skill.49.desc", "相邻一格"));
+        s = Add(50, Loc.TOr("skill.50.name", "冲撞"), Pat.Charge, 3, 1, 0, Loc.TOr("skill.50.desc", "直线冲锋，撞到的单位受伤并击退 1")); s.range = 7;
+        Add(51, Loc.TOr("skill.51.name", "双斩"), Pat.Arc, 3, 0, 0, Loc.TOr("skill.51.desc", "前方横扫三格"));
+        Add(52, Loc.TOr("skill.52.name", "震地"), Pat.Around8, 3, 0, 0, Loc.TOr("skill.52.desc", "周身八格"));
+        s = Add(53, Loc.TOr("skill.53.name", "毒瘴"), Pat.PointPlus, 1, 0, 0, Loc.TOr("skill.53.desc", "锁定 3 格内一人，十字毒瘴，中毒 3")); s.range = 3; s.poison = 3; s.lockOn = true;
+        Add(54, Loc.TOr("skill.54.name", "开山斧"), Pat.Line3, 4, 1, 0, Loc.TOr("skill.54.desc", "前方三格，击退 1"));
+        Add(55, Loc.TOr("skill.55.name", "召集"), Pat.Summon, 0, 0, 0, Loc.TOr("skill.55.desc", "召来两名喽啰"));
+        Add(56, Loc.TOr("skill.56.name", "旋风斩"), Pat.Around8, 3, 0, 0, Loc.TOr("skill.56.desc", "周身八格"));
+        s = Add(58, Loc.TOr("skill.58.name", "瞄准"), Pat.Point, 3, 0, 0, Loc.TOr("skill.58.desc", "锁定 5 格内一人")); s.range = 5; s.lockOn = true;
+        Add(57, Loc.TOr("skill.57.name", "喘息"), Pat.Self, 0, 0, 0, Loc.TOr("skill.57.desc", "本回合不出招——破绽！"));
 
         Defs.heroes = new List<HeroDef>();
-        H(0, "林霜", "剑客", 0, 14, 4, 3, 1, 2, 0xFF3E8F86, 0);
-        H(1, "秦岳", "枪客", 0, 16, 3, 3, 3, 4, 0xFF2F6F9E, 1);
-        H(2, "苏蝉", "暗器", 0, 12, 3, 3, 5, 6, 0xFF6E8F3A, 2);
-        H(3, "铁牛", "拳师", 1, 20, 3, 3, 7, 8, 0xFFA8562C, 3);
-        H(4, "韩烈", "刀客", 1, 15, 3, 3, 9, 10, 0xFF8C2F2F, 4);
-        H(5, "了尘", "棍僧", 1, 16, 3, 3, 11, 12, 0xFFC08A2E, 5);
-        H(6, "白芷", "医者", 2, 12, 3, 3, 13, 14, 0xFF4FA36A, 6);
-        H(7, "蓝鸢", "毒师", 2, 12, 3, 3, 15, 16, 0xFF5E4C9E, 7);
-        H(8, "云裳", "琴师", 2, 13, 3, 3, 17, 18, 0xFFB0507E, 8);
-        H(9, "无名", "游侠", 9, 14, 4, 3, 19, 20, 0xFF555A66, 4);
+        H(0, Loc.TOr("hero.0.name", "林霜"), Loc.TOr("hero.0.role", "剑客"), 0, 14, 4, 3, 1, 2, 0xFF3E8F86, 0);
+        H(1, Loc.TOr("hero.1.name", "秦岳"), Loc.TOr("hero.1.role", "枪客"), 0, 16, 3, 3, 3, 4, 0xFF2F6F9E, 1);
+        H(2, Loc.TOr("hero.2.name", "苏蝉"), Loc.TOr("hero.2.role", "暗器"), 0, 12, 3, 3, 5, 6, 0xFF6E8F3A, 2);
+        H(3, Loc.TOr("hero.3.name", "铁牛"), Loc.TOr("hero.3.role", "拳师"), 1, 20, 3, 3, 7, 8, 0xFFA8562C, 3);
+        H(4, Loc.TOr("hero.4.name", "韩烈"), Loc.TOr("hero.4.role", "刀客"), 1, 15, 3, 3, 9, 10, 0xFF8C2F2F, 4);
+        H(5, Loc.TOr("hero.5.name", "了尘"), Loc.TOr("hero.5.role", "棍僧"), 1, 16, 3, 3, 11, 12, 0xFFC08A2E, 5);
+        H(6, Loc.TOr("hero.6.name", "白芷"), Loc.TOr("hero.6.role", "医者"), 2, 12, 3, 3, 13, 14, 0xFF4FA36A, 6);
+        H(7, Loc.TOr("hero.7.name", "蓝鸢"), Loc.TOr("hero.7.role", "毒师"), 2, 12, 3, 3, 15, 16, 0xFF5E4C9E, 7);
+        H(8, Loc.TOr("hero.8.name", "云裳"), Loc.TOr("hero.8.role", "琴师"), 2, 13, 3, 3, 17, 18, 0xFFB0507E, 8);
+        H(9, Loc.TOr("hero.9.name", "无名"), Loc.TOr("hero.9.role", "游侠"), 9, 14, 4, 3, 19, 20, 0xFF555A66, 4);
 
         Defs.enemies = new List<EnemyDef>();
-        E(0, "山贼", 5, 3, 0, new int[] { 40 }, 0, 0, false, 0, "最常见的拦路货色");
-        E(1, "刀匪", 6, 3, 0, new int[] { 41 }, 0, 0, false, 1, "横劈三格，别并排站");
-        E(2, "弓手", 4, 2, 0, new int[] { 42 }, 0, 0, true, 2, "直线射击，箭会射中第一个挡路的人");
-        E(3, "枪兵", 6, 2, 0, new int[] { 43 }, 0, 0, false, 3, "一刺两格");
-        E(4, "盾卫", 6, 2, 3, new int[] { 44 }, 1, 0, false, 4, "每回合架势 +3；撞击无视架势");
-        E(5, "野狼", 4, 4, 0, new int[] { 45 }, 0, 0, false, 5, "跑得快");
-        E(6, "火药手", 4, 2, 0, new int[] { 46 }, 1, 0, true, 6, "远处丢火药，十字爆炸，敌我不分");
-        E(7, "刺客", 5, 5, 0, new int[] { 47 }, 1, 0, false, 7, "移动 5，一刀 4 伤");
-        E(8, "妖道", 5, 2, 0, new int[] { 48 }, 1, 0, true, 8, "吸走内力");
-        E(9, "鼓手", 6, 2, 0, new int[] { 49 }, 1, 1, false, 9, "相邻同伴伤害 +1");
-        E(10, "力士", 10, 2, 0, new int[] { 50 }, 1, 0, false, 10, "直线冲撞，撞人击退");
-        E(11, "双刀客", 16, 4, 0, new int[] { 51 }, 2, 0, false, 11, "精英：横扫三格 3 伤");
-        E(12, "铁塔", 18, 2, 3, new int[] { 52, 57 }, 2, 0, false, 12, "精英：每回合架势 +3；震地八格与喘息交替");
-        E(13, "毒娘子", 14, 3, 0, new int[] { 53 }, 2, 0, true, 13, "精英：十字毒瘴");
-        E(15, "神射手", 5, 2, 0, new int[] { 58 }, 1, 0, true, 2, "锁定一人放冷箭，躲不掉——推远、点穴或先杀");
-        E(14, "黑风寨主", 60, 3, 0, new int[] { 54, 56, 55 }, 3, 0, false, 14, "首领：开山斧 → 旋风斩 → 召集，半血狂暴（伤害 +1，移动 +1）");
+        E(0, Loc.TOr("enemy.0.name", "山贼"), 5, 3, 0, new int[] { 40 }, 0, 0, false, 0, Loc.TOr("enemy.0.blurb", "最常见的拦路货色"));
+        E(1, Loc.TOr("enemy.1.name", "刀匪"), 6, 3, 0, new int[] { 41 }, 0, 0, false, 1, Loc.TOr("enemy.1.blurb", "横劈三格，别并排站"));
+        E(2, Loc.TOr("enemy.2.name", "弓手"), 4, 2, 0, new int[] { 42 }, 0, 0, true, 2, Loc.TOr("enemy.2.blurb", "直线射击，箭会射中第一个挡路的人"));
+        E(3, Loc.TOr("enemy.3.name", "枪兵"), 6, 2, 0, new int[] { 43 }, 0, 0, false, 3, Loc.TOr("enemy.3.blurb", "一刺两格"));
+        E(4, Loc.TOr("enemy.4.name", "盾卫"), 6, 2, 3, new int[] { 44 }, 1, 0, false, 4, Loc.TOr("enemy.4.blurb", "每回合架势 +3；撞击无视架势"));
+        E(5, Loc.TOr("enemy.5.name", "野狼"), 4, 4, 0, new int[] { 45 }, 0, 0, false, 5, Loc.TOr("enemy.5.blurb", "跑得快"));
+        E(6, Loc.TOr("enemy.6.name", "火药手"), 4, 2, 0, new int[] { 46 }, 1, 0, true, 6, Loc.TOr("enemy.6.blurb", "远处丢火药，十字爆炸，敌我不分"));
+        E(7, Loc.TOr("enemy.7.name", "刺客"), 5, 5, 0, new int[] { 47 }, 1, 0, false, 7, Loc.TOr("enemy.7.blurb", "移动 5，一刀 4 伤"));
+        E(8, Loc.TOr("enemy.8.name", "妖道"), 5, 2, 0, new int[] { 48 }, 1, 0, true, 8, Loc.TOr("enemy.8.blurb", "吸走内力"));
+        E(9, Loc.TOr("enemy.9.name", "鼓手"), 6, 2, 0, new int[] { 49 }, 1, 1, false, 9, Loc.TOr("enemy.9.blurb", "相邻同伴伤害 +1"));
+        E(10, Loc.TOr("enemy.10.name", "力士"), 10, 2, 0, new int[] { 50 }, 1, 0, false, 10, Loc.TOr("enemy.10.blurb", "直线冲撞，撞人击退"));
+        E(11, Loc.TOr("enemy.11.name", "双刀客"), 16, 4, 0, new int[] { 51 }, 2, 0, false, 11, Loc.TOr("enemy.11.blurb", "精英：横扫三格 3 伤"));
+        E(12, Loc.TOr("enemy.12.name", "铁塔"), 18, 2, 3, new int[] { 52, 57 }, 2, 0, false, 12, Loc.TOr("enemy.12.blurb", "精英：每回合架势 +3；震地八格与喘息交替"));
+        E(13, Loc.TOr("enemy.13.name", "毒娘子"), 14, 3, 0, new int[] { 53 }, 2, 0, true, 13, Loc.TOr("enemy.13.blurb", "精英：十字毒瘴"));
+        E(15, Loc.TOr("enemy.15.name", "神射手"), 5, 2, 0, new int[] { 58 }, 1, 0, true, 2, Loc.TOr("enemy.15.blurb", "锁定一人放冷箭，躲不掉——推远、点穴或先杀"));
+        E(14, Loc.TOr("enemy.14.name", "黑风寨主"), 60, 3, 0, new int[] { 54, 56, 55 }, 3, 0, false, 14, Loc.TOr("enemy.14.blurb", "首领：开山斧 → 旋风斩 → 召集，半血狂暴（伤害 +1，移动 +1）"));
     }
 
     static void H(int id, string name, string role, int sect, int hp, int move, int qi, int basic, int skill, int color, int art) {
@@ -267,21 +269,21 @@ public class Defs {
     public static string SkillLine(int id) {
         SkillDef s = Defs.Skill(id);
         string r = s.desc;
-        if (s.dmg > 0) { r = r + "，伤 " + S.I(s.dmg); }
-        if (s.cost > 0) { r = r + "，耗内力 " + S.I(s.cost); }
+        if (s.dmg > 0) { r = r + Loc.FOr("skill.line.dmg", "，伤 {0}", S.I(s.dmg)); }
+        if (s.cost > 0) { r = r + Loc.FOr("skill.line.cost", "，耗内力 {0}", S.I(s.cost)); }
         return r;
     }
 
     public static string SectName(int s) {
-        if (s == 0) { return "青崖剑派"; }
-        if (s == 1) { return "铁衣门"; }
-        if (s == 2) { return "百草谷"; }
-        return "散人";
+        if (s == 0) { return Loc.TOr("sect.0.name", "青崖剑派"); }
+        if (s == 1) { return Loc.TOr("sect.1.name", "铁衣门"); }
+        if (s == 2) { return Loc.TOr("sect.2.name", "百草谷"); }
+        return Loc.TOr("sect.none.name", "散人");
     }
     public static string SectDesc(int s) {
-        if (s == 0) { return "身法轻灵，擅长夹击与远近配合。剑客、枪客、暗器手。"; }
-        if (s == 1) { return "皮糙肉厚，擅长击退与架势。拳师、刀客、棍僧。"; }
-        return "以毒、控、疗见长，打法最绕。医者、毒师、琴师。";
+        if (s == 0) { return Loc.TOr("sect.0.desc", "身法轻灵，擅长夹击与远近配合。剑客、枪客、暗器手。"); }
+        if (s == 1) { return Loc.TOr("sect.1.desc", "皮糙肉厚，擅长击退与架势。拳师、刀客、棍僧。"); }
+        return Loc.TOr("sect.2.desc", "以毒、控、疗见长，打法最绕。医者、毒师、琴师。");
     }
     public static int SectColor(int s) {
         if (s == 0) { return 0xFF3E8F86; }
@@ -290,33 +292,33 @@ public class Defs {
     }
 
     public static string WeaponName(int id) {
-        string[] t = new string[] { "青钢剑", "白蜡长枪", "铁骨扇", "乌金拳套", "软猬甲", "踏云靴", "玉箫", "判官笔" };
+        string[] t = new string[] { Loc.TOr("weapon.0.name", "青钢剑"), Loc.TOr("weapon.1.name", "白蜡长枪"), Loc.TOr("weapon.2.name", "铁骨扇"), Loc.TOr("weapon.3.name", "乌金拳套"), Loc.TOr("weapon.4.name", "软猬甲"), Loc.TOr("weapon.5.name", "踏云靴"), Loc.TOr("weapon.6.name", "玉箫"), Loc.TOr("weapon.7.name", "判官笔") };
         return t[id];
     }
     public static string WeaponDesc(int id) {
-        if (id == 0) { return "普攻伤害 +1"; }
-        if (id == 1) { return "相邻一格的普攻改为前方两格"; }
-        if (id == 2) { return "普攻附带击退 1"; }
-        if (id == 3) { return "此人造成的撞击伤害 +2"; }
-        if (id == 4) { return "气血上限 +5"; }
-        if (id == 5) { return "移动 +1"; }
-        if (id == 6) { return "内力上限 +1，开战内力全满"; }
-        return "对眩晕或中毒的敌人伤害 +2";
+        if (id == 0) { return Loc.TOr("weapon.0.desc", "普攻伤害 +1"); }
+        if (id == 1) { return Loc.TOr("weapon.1.desc", "相邻一格的普攻改为前方两格"); }
+        if (id == 2) { return Loc.TOr("weapon.2.desc", "普攻附带击退 1"); }
+        if (id == 3) { return Loc.TOr("weapon.3.desc", "此人造成的撞击伤害 +2"); }
+        if (id == 4) { return Loc.TOr("weapon.4.desc", "气血上限 +5"); }
+        if (id == 5) { return Loc.TOr("weapon.5.desc", "移动 +1"); }
+        if (id == 6) { return Loc.TOr("weapon.6.desc", "内力上限 +1，开战内力全满"); }
+        return Loc.TOr("weapon.7.desc", "对眩晕或中毒的敌人伤害 +2");
     }
     public static string ManualName(int id) {
-        string[] t = new string[] { "同气连枝", "借力打力", "龟息功", "以静制动", "九转心经", "金刚体", "夹击之道", "嗜战诀", "轻身术", "聚财术" };
+        string[] t = new string[] { Loc.TOr("art.0.name", "同气连枝"), Loc.TOr("art.1.name", "借力打力"), Loc.TOr("art.2.name", "龟息功"), Loc.TOr("art.3.name", "以静制动"), Loc.TOr("art.4.name", "九转心经"), Loc.TOr("art.5.name", "金刚体"), Loc.TOr("art.6.name", "夹击之道"), Loc.TOr("art.7.name", "嗜战诀"), Loc.TOr("art.8.name", "轻身术"), Loc.TOr("art.9.name", "聚财术") };
         return t[id];
     }
     public static string ManualDesc(int id) {
-        if (id == 0) { return "合击：每名相邻同伴的加成由 +1 变为 +2"; }
-        if (id == 1) { return "所有撞击伤害 +1"; }
-        if (id == 2) { return "每场战斗后，全队回复 3 气血"; }
-        if (id == 3) { return "本回合未移动就出招，伤害 +1"; }
-        if (id == 4) { return "开战时全队内力全满"; }
-        if (id == 5) { return "我方每回合开始，全队架势 +1"; }
-        if (id == 6) { return "夹击伤害由 ×1.5 变为 ×2"; }
-        if (id == 7) { return "击杀敌人时回复 2 气血"; }
-        if (id == 8) { return "全队移动 +1"; }
-        return "战斗获得的银两 +50%";
+        if (id == 0) { return Loc.TOr("art.0.desc", "合击：每名相邻同伴的加成由 +1 变为 +2"); }
+        if (id == 1) { return Loc.TOr("art.1.desc", "所有撞击伤害 +1"); }
+        if (id == 2) { return Loc.TOr("art.2.desc", "每场战斗后，全队回复 3 气血"); }
+        if (id == 3) { return Loc.TOr("art.3.desc", "本回合未移动就出招，伤害 +1"); }
+        if (id == 4) { return Loc.TOr("art.4.desc", "开战时全队内力全满"); }
+        if (id == 5) { return Loc.TOr("art.5.desc", "我方每回合开始，全队架势 +1"); }
+        if (id == 6) { return Loc.TOr("art.6.desc", "夹击伤害由 ×1.5 变为 ×2"); }
+        if (id == 7) { return Loc.TOr("art.7.desc", "击杀敌人时回复 2 气血"); }
+        if (id == 8) { return Loc.TOr("art.8.desc", "全队移动 +1"); }
+        return Loc.TOr("art.9.desc", "战斗获得的银两 +50%");
     }
 }

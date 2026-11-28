@@ -1,6 +1,8 @@
 using System;
 using System.Collections.Generic;
 
+using Platform;
+
 namespace Wx;
 
 public class Unit {
@@ -484,7 +486,7 @@ public class Battle {
         }
         t.hp = t.hp - d;
         if (t.hero && d > 0) { this.heroDamage = this.heroDamage + d; }
-        this.Ev(BEvent.Damage, t, t.x, t.y, dmg, d < dmg ? "格" : null);
+        this.Ev(BEvent.Damage, t, t.x, t.y, dmg, d < dmg ? Loc.TOr("fx.blocked", "格") : null);
         if (t.hp <= 0) { this.Kill(t, src); }
     }
 
@@ -529,7 +531,7 @@ public class Battle {
         for (int k = 0; k < n; k = k + 1) {
             int nx = t.x + dx; int ny = t.y + dy;
             if (!Battle.InB(nx, ny) || this.T(nx, ny) == TRock) {
-                this.Ev(BEvent.Impact, t, t.x, t.y, 0, "撞");
+                this.Ev(BEvent.Impact, t, t.x, t.y, 0, Loc.TOr("fx.impact", "撞"));
                 this.killCause = 2;
                 this.Hurt(t, this.ImpactDamage(src), true, src);
                 this.killCause = 0;
@@ -538,7 +540,7 @@ public class Battle {
             Unit o = this.At(nx, ny);
             if (o != null) {
                 if (o == src) { return; }
-                this.Ev(BEvent.Impact, t, nx, ny, 0, "撞");
+                this.Ev(BEvent.Impact, t, nx, ny, 0, Loc.TOr("fx.impact", "撞"));
                 int idmg = this.ImpactDamage(src);
                 this.killCause = 2;
                 this.Hurt(t, idmg, true, src);
@@ -548,14 +550,14 @@ public class Battle {
             }
             if (this.T(nx, ny) == TCliff) {
                 if (t.hero) {
-                    this.Ev(BEvent.Impact, t, t.x, t.y, 0, "崖");
+                    this.Ev(BEvent.Impact, t, t.x, t.y, 0, Loc.TOr("fx.cliff", "崖"));
                     this.Hurt(t, 3, true, src);
                     return;
                 }
                 if (!t.boss) {
                     t.x = nx; t.y = ny;
                     this.Ev(BEvent.Move, t, nx, ny, 1, null);
-                    this.Ev(BEvent.Text, t, nx, ny, 0, "坠崖");
+                    this.Ev(BEvent.Text, t, nx, ny, 0, Loc.TOr("fx.fall", "坠崖"));
                     this.killCause = 1;
                     this.Kill(t, src);
                     this.killCause = 0;
@@ -615,14 +617,14 @@ public class Battle {
             if (s.dmg > 0) {
                 int dmg = src.hero ? this.HeroDamage(src, skill, o, dir, flankable) : this.EnemyDamage(src, skill);
                 if (src.hero && this.ComboCount(src, o) >= 2) { this.bigCombos = this.bigCombos + 1; }
-                if (src.hero && flankable && this.IsFlank(src, o, dir)) { this.flanks = this.flanks + 1; this.Ev(BEvent.Text, o, o.x, o.y, 0, "夹击"); }
-                else if (src.hero && this.ComboCount(src, o) > 0) { this.Ev(BEvent.Text, o, o.x, o.y, 0, "合击"); }
+                if (src.hero && flankable && this.IsFlank(src, o, dir)) { this.flanks = this.flanks + 1; this.Ev(BEvent.Text, o, o.x, o.y, 0, Loc.TOr("fx.flank", "夹击")); }
+                else if (src.hero && this.ComboCount(src, o) > 0) { this.Ev(BEvent.Text, o, o.x, o.y, 0, Loc.TOr("fx.combo", "合击")); }
                 this.Hurt(o, dmg, false, src);
             }
             if (!o.alive) { continue; }
-            if (s.poison > 0) { o.poison = o.poison + s.poison; this.Ev(BEvent.Text, o, o.x, o.y, s.poison, "中毒"); }
-            if (s.stun && !o.hero) { if (o.hasIntent) { this.interrupts = this.interrupts + 1; } o.stunned = true; o.hasIntent = false; this.Ev(BEvent.Text, o, o.x, o.y, 0, "眩晕"); }
-            if (s.drainQi > 0 && o.hero) { o.qi = Math.Max(0, o.qi - s.drainQi); this.Ev(BEvent.Text, o, o.x, o.y, 0, "内力 -" + S.I(s.drainQi)); }
+            if (s.poison > 0) { o.poison = o.poison + s.poison; this.Ev(BEvent.Text, o, o.x, o.y, s.poison, Loc.TOr("fx.poison", "中毒")); }
+            if (s.stun && !o.hero) { if (o.hasIntent) { this.interrupts = this.interrupts + 1; } o.stunned = true; o.hasIntent = false; this.Ev(BEvent.Text, o, o.x, o.y, 0, Loc.TOr("fx.stun", "眩晕")); }
+            if (s.drainQi > 0 && o.hero) { o.qi = Math.Max(0, o.qi - s.drainQi); this.Ev(BEvent.Text, o, o.x, o.y, 0, Loc.FOr("fx.drain_qi", "内力 -{0}", S.I(s.drainQi))); }
             if (s.heal > 0) { this.HealUnit(o, s.heal); }
             if (s.guardGain > 0) { o.guard = o.guard + s.guardGain; this.Ev(BEvent.Guard, o, o.x, o.y, s.guardGain, null); }
         }
@@ -693,7 +695,7 @@ public class Battle {
             if (u.alive && !u.hero) {
                 u.guard = 0;
                 if (u.poison > 0) {
-                    this.Ev(BEvent.Text, u, u.x, u.y, 0, "毒发");
+                    this.Ev(BEvent.Text, u, u.x, u.y, 0, Loc.TOr("fx.poison_tick", "毒发"));
                     this.Hurt(u, u.poison, true, null);
                     u.poison = u.poison - 1;
                 }
@@ -734,7 +736,7 @@ public class Battle {
             w.done = true;
             Unit o = this.At(w.mx, w.my);
             if (o != null) {
-                this.Ev(BEvent.Text, o, w.mx, w.my, 0, "截住援军");
+                this.Ev(BEvent.Text, o, w.mx, w.my, 0, Loc.TOr("fx.block_wave", "截住援军"));
                 this.wavesBlocked = this.wavesBlocked + 1;
                 this.Hurt(o, 1, true, null);
                 continue;
@@ -774,7 +776,7 @@ public class Battle {
             u.moved = false; u.acted = false; u.stillThisTurn = true;
             if (!first) { u.qi = Math.Min(u.qiMax, u.qi + 1); }
             if (this.Fatigue() > 0) {
-                this.Ev(BEvent.Text, u, u.x, u.y, 0, "力竭");
+                this.Ev(BEvent.Text, u, u.x, u.y, 0, Loc.TOr("fx.fatigue", "力竭"));
                 this.Hurt(u, this.Fatigue(), true, null);
             }
             if (u.poison > 0) {

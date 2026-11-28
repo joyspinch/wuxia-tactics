@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using Gui;
 using Game.Kit;
+using Platform;
 
 namespace Wx;
 
@@ -182,24 +183,47 @@ public class G {
         G.TextC(cx + off, cy + off, s, shadow, size, true);
         G.TextC(cx, cy, s, col, size, true);
     }
-    // 简单按宽度自动换行（逐字）
-    public static double TextWrap(double x, double y, double maxW, string s, int col, double size, double lineH) {
-        string line = "";
-        double yy = y;
-        List<string> chars = Txt.Chars(s);
-        for (int i = 0; i < chars.Count; i = i + 1) {
-            string ch = chars[i];
-            string trial = line + ch;
-            if (G.Measure(trial, size) > maxW && line != "") {
-                G.Text(x, yy, line, col, size, false);
-                yy = yy + lineH;
-                line = ch;
-            } else {
-                line = trial;
-            }
+    // ---- 适配（多语言）：一律经 Platform.TextFit：先换行/缩字号，最小 62%，仍放不下截断加 … ----
+    public const double MinScale = 0.62;
+    // 单行：放得下原样画；放不下缩字号，最后截断
+    public static FitResult Fit1(string s, double maxW, double size) {
+        return TextFit.Fit(s, maxW, size * TextFit.lineSpacing + 0.5, size, Math.Max(8, size * G.MinScale), G.Measure);
+    }
+    static void FitDraw(double x, double cy, int align, double maxW, string s, int col, double size, bool bold) {
+        if (s == null || s == "") { return; }
+        if (maxW <= 0 || (G.Measure(s, size) <= maxW && s.IndexOf("\n") < 0)) {
+            if (align == 0) { G.TextL(x, cy, s, col, size, bold); } else if (align == 1) { G.TextC(x, cy, s, col, size, bold); } else { G.TextR(x, cy, s, col, size, bold); }
+            return;
         }
-        if (line != "") { G.Text(x, yy, line, col, size, false); yy = yy + lineH; }
+        FitResult r = G.Fit1(s, maxW, size);
+        string line = r.lines.Count > 0 ? r.lines[0] : "";
+        if (align == 0) { G.TextL(x, cy, line, col, r.size, bold); } else if (align == 1) { G.TextC(x, cy, line, col, r.size, bold); } else { G.TextR(x, cy, line, col, r.size, bold); }
+    }
+    public static void FitL(double x, double cy, double maxW, string s, int col, double size, bool bold) { G.FitDraw(x, cy, 0, maxW, s, col, size, bold); }
+    public static void FitC(double cx, double cy, double maxW, string s, int col, double size, bool bold) { G.FitDraw(cx, cy, 1, maxW, s, col, size, bold); }
+    public static void FitR(double rx, double cy, double maxW, string s, int col, double size, bool bold) { G.FitDraw(rx, cy, 2, maxW, s, col, size, bold); }
+    public static void FitShadowC(double cx, double cy, double maxW, string s, int col, double size, int shadow, double off) {
+        double sz = size;
+        if (G.Measure(s, size) > maxW) { sz = G.Fit1(s, maxW, size).size; }
+        G.TextShadowC(cx, cy, s, col, sz, shadow, off);
+    }
+    // 段落：按宽度换行（中日文按字、西文按词、避头尾），不限高
+    public static double TextWrap(double x, double y, double maxW, string s, int col, double size, double lineH) {
+        if (s == null || s == "") { return y; }
+        FitResult r = TextFit.Layout(s, maxW, size, G.Measure);
+        double yy = y;
+        for (int i = 0; i < r.lines.Count; i = i + 1) { G.Text(x, yy, r.lines[i], col, size, false); yy = yy + lineH; }
         return yy;
+    }
+    // 段落装进 maxW×maxH 的盒子：放不下就缩字号，再不行截断；返回实际高度。align 0 左 1 中
+    public static double TextBox(double x, double y, double maxW, double maxH, string s, int col, double size, bool bold, int align) {
+        if (s == null || s == "") { return 0; }
+        FitResult r = TextFit.Fit(s, maxW, maxH, size, Math.Max(8, size * G.MinScale), G.Measure);
+        for (int i = 0; i < r.lines.Count; i = i + 1) {
+            double lx = align == 1 ? x + (maxW - G.Measure(r.lines[i], r.size)) / 2 : x;
+            G.Text(lx, y + i * r.lineHeight, r.lines[i], col, r.size, bold);
+        }
+        return r.height;
     }
 
     // ---- 离屏图层：缩放/旋转/整体透明 ----
@@ -289,5 +313,14 @@ public class G {
             int half = G.S((topW + (botW - topW) * f) / 2.0);
             G.c.FillRect(pcx - half, p0 + i, half * 2, 1, col);
         }
+    }
+}
+
+// Loc.FOr 只有 1–3 个参数的重载；4 个参数的模板走这里（loc-extract 用 --calls 认 L.F4）
+public class L {
+    public static string F4(string key, string dflt, string a0, string a1, string a2, string a3) {
+        List<string> a = new List<string>();
+        a.Add(a0); a.Add(a1); a.Add(a2); a.Add(a3);
+        return Loc.Format(Loc.TOr(key, dflt), a);
     }
 }

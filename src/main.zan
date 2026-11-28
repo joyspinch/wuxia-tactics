@@ -454,7 +454,7 @@ public class Loop : IGuiHostLoop {
 
 public class App {
     public static void Main() {
-        GuiHost host = new GuiHost("江湖残局", 1280, 720, 16);
+        GuiHost host = new GuiHost("江湖残局", 1280, 720, 16);   // 窗口标题在读设置之前创建，固定用中文原名（商标名）
         host.Run(new Loop());
     }
 }

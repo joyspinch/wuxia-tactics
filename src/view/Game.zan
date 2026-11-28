@@ -2,6 +2,8 @@ using System;
 using System.Collections.Generic;
 using Pad;
 
+using Platform;
+
 namespace Wx;
 
 // 棋盘上的显示体（逻辑位置的平滑跟随）
@@ -107,7 +109,7 @@ public partial class Game {
         return this.mx >= x && this.mx < x + w && this.my >= y && this.my < y + h;
     }
     public bool Btn(double x, double y, double w, double h, string label, int col, bool enabled, double size) {
-        return this.Btn(label, x, y, w, h, label, col, enabled, size);
+        return this.Btn("btn@" + S.I((int)x) + "," + S.I((int)y), x, y, w, h, label, col, enabled, size);   // 焦点键按位置，不随语言变
     }
     public bool Btn(string key, double x, double y, double w, double h, string label, int col, bool enabled, double size) {
         int id = enabled ? this.Reg(key, x, y, w, h) : -1;
@@ -194,7 +196,7 @@ public partial class Game {
         this.battle = null;
         if (this.run.over) { this.EndRun(); return; }
         if (won) { Sound.Win(); }
-        this.message = "得银 " + S.I(this.run.offerGold) + " 两";
+        this.message = Loc.FOr("reward.gold", "得银 {0} 两", S.I(this.run.offerGold));
         if (this.run.offer.Count > 0) { this.Go(SReward); } else { this.Go(SMap); }
     }
 
@@ -267,8 +269,8 @@ public partial class Game {
         this.DrawToasts();
         if (this.paused) {
             G.Rect(-G.ox, -G.oy, G.stageW, G.stageH, 0xA0000000);
-            G.TextShadowC(640, 340, "已暂停", 0xFFFFE8C0, 40, 0xFF000000, 2);
-            G.TextC(640, 390, "Steam 界面已打开 · 关闭后点击任意处继续", 0xFFE8D8B8, 16, false);
+            G.FitShadowC(640, 340, 900, Loc.TOr("pause.title", "已暂停"), 0xFFFFE8C0, 40, 0xFF000000, 2);
+            G.FitC(640, 390, 1000, Loc.TOr("pause.overlay", "Steam 界面已打开 · 关闭后点击任意处继续"), 0xFFE8D8B8, 16, false);
             if (this.clicked) { this.paused = false; }
         }
         G.tx = G.tx - sx * G.k; G.ty = G.ty - sy * G.k;
@@ -307,8 +309,9 @@ public partial class Game {
     void DrawToasts() {
         if (this.toastT > 0 && this.toast != null) {
             double a = Math.Min(1, this.toastT * 3);
-            G.RRect(520, 640, 240, 36, 6, G.A(0xD0201C1A, a));
-            G.TextC(640, 658, this.toast, G.A(0xFFFFE8C0, a), 15, true);
+            double tw = Math.Min(900, Math.Max(240, G.Measure(this.toast, 15) + 30));
+            G.RRect(640 - tw / 2, 640, tw, 36, 6, G.A(0xD0201C1A, a));
+            G.FitC(640, 658, tw - 20, this.toast, G.A(0xFFFFE8C0, a), 15, true);
         }
         if (this.achToasts.Count > 0) {
             int i = Ach.IndexOf(this.achToasts[0]);
@@ -317,9 +320,9 @@ public partial class Game {
             double slide = Math.Min(1, t * 4) * Math.Min(1, this.achT * 3);
             double x = 1280 - 330 * slide;
             Art.DarkPanel(x, 90, 310, 70);
-            Art.Seal(x + 36, 125, 44, "成就", 1);
-            G.TextL(x + 68, 112, Ach.Name(i), 0xFFFFE0A0, 17, true);
-            G.TextL(x + 68, 138, Ach.Desc(i), 0xFFE8D8C0, 12, false);
+            Art.Seal(x + 36, 125, 44, "成就", 1);   // 印章装饰，各语言保留汉字
+            G.FitL(x + 68, 112, 232, Ach.Name(i), 0xFFFFE0A0, 17, true);
+            G.FitL(x + 68, 138, 232, Ach.Desc(i), 0xFFE8D8C0, 12, false);
         }
     }
 }
