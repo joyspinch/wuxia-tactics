@@ -174,7 +174,7 @@
 |---|---|---|
 | 构建 | `build.sh` 引 `common/platform/src`、`common/steam/src`、`common/input/src`；macOS 自动补 `ZAN_LIB_PATH`（交叉目标缺 libobjc） | ✅ 实测 |
 | 存档 | `src/game/Meta.zan`（纯数据）+ `src/view/Profile.zan`（AppPaths + SafeSave，版本 2 + CRC32，原子写 + .bak）；首次启动迁移旧版 `~/.wuxia-tactics/profile.txt` → `profile.txt.migrated` | ✅ `tests/save.zan` 16 项（迁移、往返、.bak 恢复、全坏另存 .corrupt、坏值容错、成就判定、Steam 映射） |
-| 设置 | 任意界面 Esc / 手柄 Start 打开：显示模式（窗口/无边框全屏，F11 切换）、窗口分辨率、帧率上限、总/音乐/音效/语音四路音量 + 静音、语言、9 个动作改键（冲突自动互换） | ⚠️ 编译 + 手柄巡检走过各页签；未人工逐项点验；语音无内容；语言只有简体中文 |
+| 设置 | 任意界面 Esc / 手柄 Start 打开：显示模式（窗口/无边框全屏，F11 切换）、窗口分辨率、帧率上限、总/音乐/音效/语音四路音量 + 静音、语言、9 个动作改键（冲突自动互换） | ⚠️ 编译 + 手柄巡检走过各页签；未人工逐项点验；语音无内容；语言页可在 10 种语言间切换（即时生效） |
 | 成就 | 21 个（`Ach`），本地存于存档，Steam API 名 `ACH_<大写ID>`（`Ach.SteamMapText()` → `AchievementMap`）；启动时补推已得成就；Overlay 打开 → 暂停 | ✅ 判定与映射有测试；⚠️ Steam 真库未测 |
 | 手柄 | 战斗：棋盘光标（十字键/左摇杆）、A 选择/走位/出招、B 取消/撤销、X 守势、Y 换人、LB/RB 换招、RT 收招、Back 撤销、Start 设置；其它界面：FocusNav 空间焦点导航 + 焦点框；底部按钮提示（Xbox/PS/Switch 字形）；键盘方向键同样能移动棋盘光标 | ✅ `WX_PADTEST=1` 虚拟手柄**只用按键**打通一整局（菜单→设置→地图→战斗→奖励/选人→集市/客栈/奇遇→首领→结局，944 次按键）；⚠️ 没接真手柄 |
 | 打包 | `tools/release/package-mac.sh ../../wuxia-tactics --name 江湖残局 --name-en "Jianghu Gambit" --bundle-id com.zangames.jianghugambit --version 0.1.0 --exe wuxia --category public.app-category.strategy-games --dmg --smoke 8` → universal .app 17M / zip 5.9M / dmg 7.6M | ✅ 构建、ad-hoc 签名、`--smoke` 通过；⚠️ 没在显示器上亲眼看过 .app 画面（见 tools/release README「交叉目标截图全白」） |
@@ -194,12 +194,65 @@
 | 6 | Overlay 注入（Metal / GL）实测，Overlay 打开时暂停 | ⚠️ 代码已接，未实测 |
 | 7 | 完整手柄支持：全部界面可用手柄、按钮提示 | ✅ 虚拟手柄巡检；⚠️ 真手柄（Xbox / DualSense / Deck）待实测 |
 | 8 | 设置：显示模式、分辨率、帧率、音量、改键 | ✅（vsync 引擎不可控，已在界面说明） |
-| 9 | 本地化：界面与内容文字仍硬编码中文；英文版需把文字抽进 `Loc` 语言包 | ❌ |
-| 10 | 字体授权：现用系统字体渲染，发行前须换 OFL 字体（Noto Sans SC / 霞鹜文楷）并用 `common/platform/tools/bake_cjk_font_ofl.py` 烘焙 | ❌ 需要字体文件 |
+| 9 | 本地化 10 种语言（zh-Hans 源 + zh-Hant/en/ja/ko/ru/de/fr/es/pt-BR），见第 14 节 | ⚠️ 已接入、`loc check` 0 错误、10 种语言巡演缺键报告为空；**9 种译文为 AI 翻译，上架前须母语审校**；商店页文案未译 |
+| 10 | 字体授权：现用系统字体渲染，发行前须换 OFL 字体（Noto Sans CJK / 思源黑体，覆盖中日韩 + 拉丁 + 西里尔）并用 `common/platform/tools/bake_cjk_font_ofl.py` 烘焙；换后跑 `loc-fonts` 确认 10 种语言无缺字（中文字体常缺 ä É ç õ、谚文） | ❌ 需要字体文件 |
 | 11 | 应用图标（1024×1024） | ❌ 未做（可用程序化印章生成） |
 | 12 | macOS Developer ID 签名 + 公证 | ⚠️ 脚本已备，需要开发者账号 |
 | 13 | Windows / Linux 构建 | ❌ zan-lang 交叉编译 Win32/Linux 后端报错（引擎问题，见 tools/release README） |
 | 14 | 第三方许可声明 `THIRD_PARTY_NOTICES` | ⚠️ `tools/release/third-party-licenses.py` 生成后随包 |
 | 15 | 商店素材：截图（`shots/`）、预告片、胶囊图、简介 | ❌ |
 | 16 | 人类试玩与难度调校（机器人通关率约 70%，目标人类首通 30–40%） | ❌ |
-| 17 | `build.sh` / `test.sh` / `sim.sh` 全绿 | ✅（smoke 32 + save 16；仿真 3×60 局总胜率 71%） |
+| 17 | `build.sh` / `test.sh` / `sim.sh` 全绿 | ✅（smoke 32 + save 16 + loc check 9 语言 0 错误；仿真 3×60 局总胜率 71%） |
+
+## 14. 多语言
+
+按 `common/platform/README.md`「多语言：游戏接入」：
+
+- **语言包**：`lang/<code>.json`，平铺键值，574 键（469 个游戏文本 + 105 个 `key.*` 键名）。`build.sh` 用 `--embed lang=lang` 烤进可执行文件。
+- **启动**：`Loc.InitGame(settings)`，按设置或系统语言选择；首次启动跟随 Steam 客户端语言（`Loc.FromSteam`）。旧设置里的 `zh-CN` 会迁移成 `zh-Hans`。
+- **设置**：「语言」页用 ◀ ▶ 切换，语言名用母语显示。切换后调用 `Defs.Reset()` / `Ach.Reset()`，数据表按新语言重建，即时生效。
+- **键名**：
+  - 数据表（招式、人物、敌人、心法、兵器、门派、奇遇、成就）在 `Defs` / `Ach` / `Run` 里直接写字面键（如 `Loc.TOr("skill.21.name", "回风剑")`），`loc.py extract --write-pack` 能扫到，不需要手工维护动态键。
+  - 唯一的动态键是 `key.<ID>`（`KeyNames.Display`），由外部脚本补齐全部 105 个键位。
+- **模板**：拼接句都改成了模板，包括意图、伤害预估、战报飘字、奇遇结果、结局和手柄提示。手柄提示用具名占位 `{a}{b}{x}{y}{lb}{rb}{rt}{start}`。4 个参数的模板走 `L.F4`。
+- **抽取命令**：`python3 -I ../common/platform/tools/loc.py extract src --pack lang/zh-Hans.json --write-pack --calls Loc.TOr,Loc.T,Loc.F,Loc.FOr,Loc.Fn,L.F4`
+  - 默认 `--calls` 不含 `Loc.FOr`，所以必须带这个参数。
+  - 剩下的候选只有 Console 日志和 4 个印章装饰字（「残局」「大胜/败」「得」「成就」，书法美术，各语言保留汉字）。窗口标题固定为「江湖残局」。
+- **版面**：所有文字都经 `Platform.TextFit`：
+  - `G.FitL/FitC/FitR/FitShadowC`：单行，放不下缩字号（最小 62%），再截断加 `…`。
+  - `G.TextBox`：多行，放不下先换行，再缩字号，再截断。
+  - `G.TextWrap`：只按宽度换行，西文按词断。
+  - `Art.Button`：两行或缩字号。
+  - 类型签和价签按文字宽度自适应。
+- **伪本地化**：`loc.py pseudo lang --out /tmp/qps/qps.json`，再用 `ZAN_LANG_DIR=/tmp/qps ZAN_LANG=qps WX_TOUR=<dir> ./build/wuxia` 巡演。
+  - 第一轮发现 9 处问题，修了 8 处版面问题：
+    1. 头像首字取到 `[`；
+    2. 价签溢出；
+    3. 类型签溢出；
+    4. 图例标签挤成一团；
+    5. 战斗顶栏三栏宽度分配；
+    6. 队伍条名字和职业放不下；
+    7. 敌情意图只能单行；
+    8. 成就提示截断。
+  - 第 9 处不是版面问题：巡演截图在窗口被遮挡时停在旧画面，已改成与渲染帧同步。
+  - 没有发现漏抽（没有方括号的文字）。
+- **10 种语言巡演**（22 张截图/种，覆盖主菜单、地图、战斗、技能预览、敌方回合、奖励、集市、奇遇、首领、结局胜负、成就、设置 4 页、客栈、提示）：`WX_LOC_REPORT` 缺键报告全部为空。
+  - 外文实测又修了 3 处：敌情名和血量贴在一起、侠客面板职业名过小、日文收招按钮折行。
+- **仍偏挤的地方**（可读，但字号被缩到 70–80%）：
+  - 主菜单门派卡的侠客行（fr / de / ru 最明显）；
+  - 物品卡上的长兵器名（ru「Перчатки чёрного золота」）；
+  - 战斗顶栏右侧的伤害预估（de / fr）；
+  - 敌情面板首领那一行（名字和三个意图标签）；
+  - 设置里的「窗口分辨率」等标签（de / fr）。
+- **`loc check` 的「超长」警告**：en 46 / ru 34 / de 75 / fr 95 / es 66 / pt-BR 51，CJK 三种为 0。
+  - 这些只是警告，不算错误。
+  - 大多是一两个汉字的名词（刺、拳、剑客），翻成西文必然超过 2.5 倍宽度。
+  - 界面上靠 TextFit 兜底。
+- **术语与人名**：见 `lang/GLOSSARY.md`。人名的处理是：
+  - 拼音：en / de / fr / es / pt-BR；
+  - 巴拉第转写：ru；
+  - 原名汉字：zh-Hant / ja；
+  - 韩语音读：ko。
+
+  **全部译文为 AI 翻译，上架前须母语审校。**
+
