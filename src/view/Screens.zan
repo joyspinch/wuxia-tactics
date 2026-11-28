@@ -115,12 +115,12 @@ public partial class Game {
         }
         G.FitL(970, 470, 280, Loc.TOr("map.legend", "图例"), Art.Ink, 15, true);
         for (int t = 0; t < 6; t = t + 1) {
-            double lx = 980 + (t % 3) * 96; double ly = 504 + (t / 3) * 40;
+            double lx = 984 + (t % 2) * 140; double ly = 500 + (t / 2) * 32;   // 两列，外文标签更宽
             G.Circle(lx, ly, 14, Art.NodeColor(t));
             G.FitC(lx, ly, 24, MapNode.TypeName(t), 0xFFFFF6E0, 14, true);
-            G.FitL(lx + 20, ly, 72, MapNode.TypeLong(t), Art.Ink2, 13, false);
+            G.FitL(lx + 20, ly, 112, MapNode.TypeLong(t), Art.Ink2, 13, false);
         }
-        G.TextWrap(970, 590, 280, Loc.FOr("map.tally", "已战 {0} 场 · 击败 {1} 人", S.I(r.battles), S.I(r.kills)), Art.Ink2, 13, 18);
+        G.TextWrap(970, 600, 280, Loc.FOr("map.tally", "已战 {0} 场 · 击败 {1} 人", S.I(r.battles), S.I(r.kills)), Art.Ink2, 13, 18);
         if (this.message != null) { G.FitC(640, 64, 600, this.message, Art.Red, 16, true); }
     }
 
@@ -224,8 +224,10 @@ public partial class Game {
             int rid = this.Reg("shop" + S.I(i), x, 120, w, 250);
             bool hov = !sold && this.Hov(rid, x, 120, w, 250);
             Art.ItemCard(it, x, 120, w, 250, hov || this.pendingShop == i, sold || !afford);
-            G.RRect(x + w - 70, 126, 62, 24, 4, sold ? 0xFF8A8078 : 0xFFB08A2E);
-            G.FitC(x + w - 39, 138, 58, sold ? Loc.TOr("shop.sold", "已售") : Loc.FOr("shop.price", "{0} 两", S.I(it.Price())), 0xFFFFF6E0, 13, true);
+            string ptag = sold ? Loc.TOr("shop.sold", "已售") : Loc.FOr("shop.price", "{0} 两", S.I(it.Price()));
+            double pw = Math.Min(w - 70, Math.Max(62, G.Measure(ptag, 13) + 12));
+            G.RRect(x + w - 8 - pw, 126, pw, 24, 4, sold ? 0xFF8A8078 : 0xFFB08A2E);
+            G.FitC(x + w - 8 - pw / 2, 138, pw - 6, sold ? Loc.TOr("shop.sold", "已售") : Loc.FOr("shop.price", "{0} 两", S.I(it.Price())), 0xFFFFF6E0, 13, true);
             if (!sold && this.Tap(rid, x, 120, w, 250) && afford) {
                 Sound.Tick();
                 if (it.type == 2) { if (r.Buy(i, -1)) { Sound.Coin(); } }

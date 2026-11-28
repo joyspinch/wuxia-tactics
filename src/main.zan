@@ -92,9 +92,13 @@ public class Director {
     public Director(string dir) { this.dir = dir; }
     void Shot(string name) { Snap.Window(this.dir + "/" + name + ".png"); }
 
+    int lastDraw;
     public bool Tick(Wx.Game g, double dt) {
+        // 与渲染同步：窗口被遮挡/锁屏时宿主不调 Render，截图会是旧画面 → 等新帧画出来再推进
+        if (g.drawCount < this.lastDraw + 3) { return false; }
         this.wait = this.wait - dt;
         if (this.wait > 0) { return false; }
+        this.lastDraw = g.drawCount;
         int s = this.step;
         this.step = this.step + 1;
         this.wait = 0.8;

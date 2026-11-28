@@ -511,14 +511,14 @@ public partial class Game {
         G.Rect(-G.ox, -G.oy, G.stageW, 52 + G.oy, 0xD0201C1A);
         MapNode n = this.run.Node();
         string loc = Loc.FOr("battle.where", "第一章 黑风岭 · 第 {0} 站 · {1}", S.I(this.run.Layer() + 1), MapNode.TypeLong(this.battleType < 0 ? MapNode.Fight : this.battleType));
-        G.FitL(16, 26, 410, loc, 0xFFE8D8B8, 17, true);
+        G.FitL(16, 26, 470, loc, 0xFFE8D8B8, 17, true);
         string rt = b.phase == Battle.PPlayer ? Loc.FOr("battle.banner.player", "第 {0} 回合 · 我方出招", S.I(b.round)) : (b.phase == Battle.PEnemy ? Loc.FOr("battle.round.enemy", "第 {0} 回合 · 敌方出招", S.I(b.round)) : Loc.FOr("battle.round", "第 {0} 回合", S.I(b.round)));
-        G.FitC(640, 26, 330, rt, 0xFFFFE8C0, 20, true);
+        G.FitC(640, 26, 290, rt, 0xFFFFE8C0, 20, true);
         int ed; int hk;
         int hd = b.PredictHeroDamage(out ed, out hk);
         string line = pvLine != null ? pvLine : (hk > 0 ? Loc.FOr("preview.now_down", "若此时收招：我方受伤 {0}，将有 {1} 人倒下！", S.I(hd), S.I(hk)) : Loc.FOr("preview.now", "若此时收招：我方受伤 {0}", S.I(hd)));
         int col = hd == 0 ? 0xFF8AD0A0 : (hk > 0 ? 0xFFFF6050 : 0xFFFFB080);
-        G.FitR(1264, 26, 450, line, col, 16, true);
+        G.FitR(1264, 26, 470, line, col, 16, true);
         if (b.Fatigue() > 0) { G.FitC(640, 64, 740, Loc.FOr("battle.fatigue", "久战力竭：每回合开始全队 −{0} 气血", S.I(b.Fatigue())), 0xFFC0281E, 15, true); }
         else if (b.round >= Battle.StallRound - 2) { G.FitC(640, 64, 740, Loc.FOr("battle.fatigue_soon", "第 {0} 回合起久战力竭", S.I(Battle.StallRound)), 0xFF8A5A3A, 14, true); }
     }
@@ -552,9 +552,9 @@ public partial class Game {
             if (y > 490) { break; }
             bool hov = this.Hit(14, y, 224, 44) || hoverUnit == e;
             if (hov) { G.RRect(14, y, 224, 44, 4, 0x40FFFFFF); }
-            G.FitL(22, y + 13, 128, e.Name(), e.tier >= 2 ? 0xFFFF8070 : 0xFFF0E0C8, 15, true);
+            G.FitL(22, y + 13, 214 - G.Measure(S.I(e.hp) + "/" + S.I(e.maxHp) + (e.guard > 0 ? " " + Loc.FOr("intel.guard", "架{0}", S.I(e.guard)) : ""), 13), e.Name(), e.tier >= 2 ? 0xFFFF8070 : 0xFFF0E0C8, 15, true);
             G.FitR(232, y + 13, 80, S.I(e.hp) + "/" + S.I(e.maxHp) + (e.guard > 0 ? " " + Loc.FOr("intel.guard", "架{0}", S.I(e.guard)) : ""), 0xFFD0C0A8, 13, false);
-            G.FitL(22, y + 32, 212, this.IntentText(e), 0xFFFF9080, 13, false);
+            G.TextBox(22, y + 22, 212, 22, this.IntentText(e), 0xFFFF9080, 13, false, 0);   // 放不下先换两行再缩字
             if (hov) { this.actingUid = b.phase == Battle.PPlayer ? e.uid : this.actingUid; }
             y = y + 48;
         }
@@ -661,7 +661,7 @@ public partial class Game {
             G.RStroke(x, 612, 226, 96, 6, sel ? Art.Red : 0xFF8A6A3A, sel ? 2.5 : 1);
             G.Circle(x + 34, 650, 24, u.alive ? d.color : 0xFF6A6460);
             G.TextC(x + 34, 650, Txt.First(d.name), 0xFFFFF6E0, 22, true);
-            G.FitL(x + 66, 632, 152, Loc.FOr("party.name_role", "{0} · {1}", d.name, d.role), Art.Ink, 15, true);
+            G.FitL(x + 66, 632, 152, G.Measure(d.name + " · " + d.role, 15) <= 152 ? Loc.FOr("party.name_role", "{0} · {1}", d.name, d.role) : d.name, Art.Ink, 15, true);   // 放不下就只写名字（职业在右侧面板）
             if (!u.alive) {
                 G.FitL(x + 66, 660, 152, Loc.TOr("status.down", "倒地"), Art.Red, 18, true);
             } else {

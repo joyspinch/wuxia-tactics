@@ -25,11 +25,22 @@ public class Txt {
         }
         return res;
     }
+    // 头像/印章用的首字：跳过开头的标点和括号（伪本地化的 "[" 等），西文转大写
     public static string First(string s) {
         if (s == null || s.Length == 0) { return ""; }
-        int n = Txt.Len((int)s[0] & 255);
-        if (n > s.Length) { n = s.Length; }
-        return s.Substring(0, n);
+        List<string> cs = Txt.Chars(s);
+        for (int i = 0; i < cs.Count; i = i + 1) {
+            string c = cs[i];
+            if (c.Length == 1) {
+                int b = (int)c[0];
+                bool letter = (b >= 48 && b <= 57) || (b >= 65 && b <= 90) || (b >= 97 && b <= 122);
+                if (!letter) { continue; }
+                return c.ToUpper();
+            }
+            if (c == "「" || c == "『" || c == "（" || c == "【" || c == "《" || c == "“" || c == "«" || c == "—" || c == "·") { continue; }
+            return c;
+        }
+        return cs.Count > 0 ? cs[0] : "";
     }
     public static int Count(string s) { return Txt.Chars(s).Count; }
 }

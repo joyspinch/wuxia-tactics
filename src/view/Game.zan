@@ -322,7 +322,7 @@ public partial class Game {
             Art.DarkPanel(x, 90, 310, 70);
             Art.Seal(x + 36, 125, 44, "成就", 1);   // 印章装饰，各语言保留汉字
             G.FitL(x + 68, 112, 232, Ach.Name(i), 0xFFFFE0A0, 17, true);
-            G.FitL(x + 68, 138, 232, Ach.Desc(i), 0xFFE8D8C0, 12, false);
+            G.TextBox(x + 68, 126, 232, 30, Ach.Desc(i), 0xFFE8D8C0, 12, false, 0);
         }
     }
 }
