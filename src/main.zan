@@ -160,7 +160,16 @@ public class Director {
         }
         if (s == 11) { this.Shot("10-boss"); g.mx = Art.TileX(3, 1); g.my = Art.TileY(3, 1); this.wait = 0.5; return false; }
         if (s == 12) { this.Shot("11-boss-hover"); g.run.over = true; g.run.won = true; g.EndRun(); this.wait = 1.2; return false; }
-        if (s == 13) { this.Shot("12-over"); return true; }
+        if (s == 13) { this.Shot("12-over"); g.Go(Wx.Game.SAch); return false; }
+        // 多语言巡演补充：成就、设置四页、客栈、奇遇结果、战败结局
+        if (s == 14) { this.Shot("13-achievements"); g.Go(Wx.Game.SMenu); g.OpenSettings(); g.settingsTab = 0; return false; }
+        if (s >= 15 && s <= 17) { this.Shot("14-settings-" + S.I(s - 15)); g.settingsTab = s - 14; return false; }
+        if (s == 18) { this.Shot("14-settings-3"); g.CloseSettings(); g.innDone = false; g.trainPick = true; g.Go(Wx.Game.SInn); return false; }
+        if (s == 19) { this.Shot("15-inn"); g.trainPick = false; g.run.eventId = 1; g.eventResult = g.run.ResolveEvent(0); g.Go(Wx.Game.SEvent); return false; }
+        if (s == 20) { this.Shot("16-event-result"); g.run.eventId = 5; g.eventResult = null; g.Go(Wx.Game.SEvent); return false; }
+        if (s == 21) { this.Shot("17-event-thugs"); g.run.over = true; g.run.won = false; g.run.deathNode = Loc.FOr("run.death_node", "{0}（第 {1} 站）", MapNode.TypeLong(MapNode.Elite), "7"); g.Go(Wx.Game.SOver); return false; }
+        if (s == 22) { this.Shot("18-over-lose"); g.Toast(Loc.TOr("toast.muted", "已静音")); g.achToasts.Add("first_blood"); g.achT = 3.2; this.wait = 0.5; return false; }
+        if (s == 23) { this.Shot("19-toasts"); return true; }
         return false;
     }
 }
@@ -447,6 +456,9 @@ public class Loop : IGuiHostLoop {
 
     public void Stop(GuiHost host) {
         this.game.SaveSettings();
+        // 本次运行遇到的缺键（巡演时每种语言都必须为空）
+        string rep = Environment.GetEnvironmentVariable("WX_LOC_REPORT");
+        Loc.WriteMissingReport(rep != null && rep != "" ? rep : System.IO.Path.Combine(AppPaths.Logs(), "loc-missing.json"));
         Pads.Shutdown();
         Steam.Shutdown();
     }
