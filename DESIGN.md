@@ -167,3 +167,39 @@
 | 界面自动驾驶 | `WX_AUTOPLAY=2 build/wuxia` → 机器人经由真实界面流程打完两局（`WX_SHOTS=<目录>` 截图） |
 | 巡演截图 | `WX_TOUR=<目录> build/wuxia` → 走遍各界面截图（截图上下颠倒，`sips -f vertical` 翻正） |
 | 其它 | `WX_MUTE=1` 静音；`WX_PROFILE_DIR=<目录>` 隔离存档 |
+
+## 12. 公共层接入（common/platform · steam · input）
+
+| 项 | 实现 | 状态 |
+|---|---|---|
+| 构建 | `build.sh` 引 `common/platform/src`、`common/steam/src`、`common/input/src`；macOS 自动补 `ZAN_LIB_PATH`（交叉目标缺 libobjc） | ✅ 实测 |
+| 存档 | `src/game/Meta.zan`（纯数据）+ `src/view/Profile.zan`（AppPaths + SafeSave，版本 2 + CRC32，原子写 + .bak）；首次启动迁移旧版 `~/.wuxia-tactics/profile.txt` → `profile.txt.migrated` | ✅ `tests/save.zan` 16 项（迁移、往返、.bak 恢复、全坏另存 .corrupt、坏值容错、成就判定、Steam 映射） |
+| 设置 | 任意界面 Esc / 手柄 Start 打开：显示模式（窗口/无边框全屏，F11 切换）、窗口分辨率、帧率上限、总/音乐/音效/语音四路音量 + 静音、语言、9 个动作改键（冲突自动互换） | ⚠️ 编译 + 手柄巡检走过各页签；未人工逐项点验；语音无内容；语言只有简体中文 |
+| 成就 | 21 个（`Ach`），本地存于存档，Steam API 名 `ACH_<大写ID>`（`Ach.SteamMapText()` → `AchievementMap`）；启动时补推已得成就；Overlay 打开 → 暂停 | ✅ 判定与映射有测试；⚠️ Steam 真库未测 |
+| 手柄 | 战斗：棋盘光标（十字键/左摇杆）、A 选择/走位/出招、B 取消/撤销、X 守势、Y 换人、LB/RB 换招、RT 收招、Back 撤销、Start 设置；其它界面：FocusNav 空间焦点导航 + 焦点框；底部按钮提示（Xbox/PS/Switch 字形）；键盘方向键同样能移动棋盘光标 | ✅ `WX_PADTEST=1` 虚拟手柄**只用按键**打通一整局（菜单→设置→地图→战斗→奖励/选人→集市/客栈/奇遇→首领→结局，944 次按键）；⚠️ 没接真手柄 |
+| 打包 | `tools/release/package-mac.sh ../../wuxia-tactics --name 江湖残局 --name-en "Jianghu Gambit" --bundle-id com.zangames.jianghugambit --version 0.1.0 --exe wuxia --category public.app-category.strategy-games --dmg --smoke 8` → universal .app 17M / zip 5.9M / dmg 7.6M | ✅ 构建、ad-hoc 签名、`--smoke` 通过；⚠️ 没在显示器上亲眼看过 .app 画面（见 tools/release README「交叉目标截图全白」） |
+
+自动化环境变量：`WX_AUTOPLAY=N`（机器人经界面打 N 局）、`WX_PADTEST=N`（虚拟手柄打 N 局）、`WX_TOUR=<目录>`（巡演截图）、`WX_SHOTS=<目录>`、`WX_MUTE=1`、`WX_PROFILE_DIR=<目录>`。自动化默认**不读写真实存档和设置**。
+窗口类测试要求屏幕解锁、窗口不被遮挡——宿主在窗口不可见时停止渲染（Update 照跑、Draw 不调），即时模式 UI 不再登记控件。
+
+## 13. Steam 上架清单
+
+| # | 项 | 状态 |
+|---|---|---|
+| 1 | 可玩完整内容：目前只有第一章（约 20 分钟）；定价 $14.99 需要 3 章 + 终章 | ❌ 内容不足（最大缺口） |
+| 2 | 存档原子写、损坏恢复、旧档迁移 | ✅ |
+| 3 | Steam Auto-Cloud 路径：macOS `~/Library/Application Support/JianghuGambit/saves`，Windows `%APPDATA%/ZanGames/JianghuGambit/saves`，Linux `~/.local/share/JianghuGambit/saves` | ⚠️ 需在 Steamworks 后台配置 |
+| 4 | 成就 21 个（ID 见 `src/game/Meta.zan`），后台按 `ACH_<大写ID>` 建；统计 `runs`、`kills` 也要建 | ⚠️ 后台未建；`AppId` 在 `src/main.zan` 的 `SteamAppId` 仍为 0 |
+| 5 | Steamworks SDK 的 `libsteam_api.dylib` / `steam_api64.dll` / `.so` 随包（`package-mac.sh --steam-sdk`） | ❌ 没有 SDK |
+| 6 | Overlay 注入（Metal / GL）实测，Overlay 打开时暂停 | ⚠️ 代码已接，未实测 |
+| 7 | 完整手柄支持：全部界面可用手柄、按钮提示 | ✅ 虚拟手柄巡检；⚠️ 真手柄（Xbox / DualSense / Deck）待实测 |
+| 8 | 设置：显示模式、分辨率、帧率、音量、改键 | ✅（vsync 引擎不可控，已在界面说明） |
+| 9 | 本地化：界面与内容文字仍硬编码中文；英文版需把文字抽进 `Loc` 语言包 | ❌ |
+| 10 | 字体授权：现用系统字体渲染，发行前须换 OFL 字体（Noto Sans SC / 霞鹜文楷）并用 `common/platform/tools/bake_cjk_font_ofl.py` 烘焙 | ❌ 需要字体文件 |
+| 11 | 应用图标（1024×1024） | ❌ 未做（可用程序化印章生成） |
+| 12 | macOS Developer ID 签名 + 公证 | ⚠️ 脚本已备，需要开发者账号 |
+| 13 | Windows / Linux 构建 | ❌ zan-lang 交叉编译 Win32/Linux 后端报错（引擎问题，见 tools/release README） |
+| 14 | 第三方许可声明 `THIRD_PARTY_NOTICES` | ⚠️ `tools/release/third-party-licenses.py` 生成后随包 |
+| 15 | 商店素材：截图（`shots/`）、预告片、胶囊图、简介 | ❌ |
+| 16 | 人类试玩与难度调校（机器人通关率约 70%，目标人类首通 30–40%） | ❌ |
+| 17 | `build.sh` / `test.sh` / `sim.sh` 全绿 | ✅（smoke 32 + save 16；仿真 3×60 局总胜率 71%） |
