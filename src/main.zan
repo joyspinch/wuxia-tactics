@@ -374,8 +374,8 @@ public class Loop : IGuiHostLoop {
         if (!this.automation) {
             Steam.Init(SteamAppId);
             if (st.fresh) {
-                string loc = Steam.Locale("");
-                if (loc != "") { st.language = loc; }
+                string loc = Loc.FromSteam(Steam.Language);   // 首次启动跟随 Steam 客户端语言
+                if (loc != "" && Loc.PackExists(loc)) { st.language = loc; Loc.SetLanguage(loc); this.game.OnLanguageChanged(); this.game.SaveSettings(); }
             }
         }
         this.steamAch = AchievementMap.Parse(Ach.SteamMapText());

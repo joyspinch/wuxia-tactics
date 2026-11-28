@@ -39,12 +39,20 @@ public partial class Game {
         for (int i = 1; i <= 4; i = i + 1) { this.settings.DefaultBinding("skill" + S.I(i), Vk.Digit(i)); }
         this.settings.DefaultBinding("mute", Vk.Letter("m"));
         if (!this.profile.disabled) { this.settings.Load(); }
-        if (this.settings.language == null || this.settings.language == "") { this.settings.language = "zh-CN"; }
+        if (this.settings.language == "zh-CN" || this.settings.language == "zh") { this.settings.language = "zh-Hans"; }   // 旧版写的是 zh-CN
+        Loc.InitGame(this.settings);   // lang/（内嵌）+ 设置或系统语言
+        this.SaveSettings();
         this.rebind = new KeyRebind(this.settings, null);
         this.rebind.reserved.Add(Vk.Escape);
         this.rebind.reserved.Add(Vk.F11);
         this.rebind.autoSave = !this.profile.disabled;
         this.ApplyAudio();
+    }
+
+    // 换语言后：数据表（招式/人物/敌人名）按新语言重建
+    public void OnLanguageChanged() {
+        Defs.Reset();
+        this.nav.Reset();
     }
 
     public bool KeyIs(string action, int code) { return this.settings.Keys(action).Contains(code); }

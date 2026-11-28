@@ -248,6 +248,9 @@ public class Defs {
         Defs.enemies[id] = e;
     }
 
+    // 换语言后调用：下次访问时按当前语言重建名称/说明
+    public static void Reset() { Defs.skills = null; }
+
     public static SkillDef Skill(int id) { Defs.Init(); return Defs.skills[id]; }
     public static HeroDef Hero(int id) { Defs.Init(); return Defs.heroes[id]; }
     public static EnemyDef Enemy(int id) { Defs.Init(); return Defs.enemies[id]; }
