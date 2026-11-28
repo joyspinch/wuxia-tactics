@@ -71,7 +71,7 @@
   "battle.banner.enemy": "敵の出手",
   "battle.banner.fatigue": " · 疲弊",
   "battle.banner.player": "第{0}ターン · 自軍の出手",
-  "battle.end_turn": "手番終了 · ターンを終える",
+  "battle.end_turn": "手番終了",
   "battle.fatigue": "疲弊：ターン開始時に全員 気血−{0}",
   "battle.fatigue_soon": "第{0}ターンから疲弊開始",
   "battle.lost": "全滅",

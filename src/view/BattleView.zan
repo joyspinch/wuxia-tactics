@@ -552,7 +552,7 @@ public partial class Game {
             if (y > 490) { break; }
             bool hov = this.Hit(14, y, 224, 44) || hoverUnit == e;
             if (hov) { G.RRect(14, y, 224, 44, 4, 0x40FFFFFF); }
-            G.FitL(22, y + 13, 214 - G.Measure(S.I(e.hp) + "/" + S.I(e.maxHp) + (e.guard > 0 ? " " + Loc.FOr("intel.guard", "架{0}", S.I(e.guard)) : ""), 13), e.Name(), e.tier >= 2 ? 0xFFFF8070 : 0xFFF0E0C8, 15, true);
+            G.FitL(22, y + 13, 206 - G.Measure(S.I(e.hp) + "/" + S.I(e.maxHp) + (e.guard > 0 ? " " + Loc.FOr("intel.guard", "架{0}", S.I(e.guard)) : ""), 13), e.Name(), e.tier >= 2 ? 0xFFFF8070 : 0xFFF0E0C8, 15, true);
             G.FitR(232, y + 13, 80, S.I(e.hp) + "/" + S.I(e.maxHp) + (e.guard > 0 ? " " + Loc.FOr("intel.guard", "架{0}", S.I(e.guard)) : ""), 0xFFD0C0A8, 13, false);
             G.TextBox(22, y + 22, 212, 22, this.IntentText(e), 0xFFFF9080, 13, false, 0);   // 放不下先换两行再缩字
             if (hov) { this.actingUid = b.phase == Battle.PPlayer ? e.uid : this.actingUid; }
@@ -613,8 +613,9 @@ public partial class Game {
             return;
         }
         HeroDef hd = Defs.Hero(show.kind);
-        G.FitL(x + 16, y + 26, w - 110, hd.name, hd.color, 22, true);
-        G.FitR(x + w - 16, y + 26, 90, hd.role, Art.Ink2, 14, true);
+        double rw = Math.Min(130, G.Measure(hd.role, 14));
+        G.FitL(x + 16, y + 26, w - 44 - rw, hd.name, hd.color, 22, true);
+        G.FitR(x + w - 16, y + 26, 130, hd.role, Art.Ink2, 14, true);
         G.FitL(x + 16, y + 54, w - 32, L.F4("panel.hero_stats", "气血 {0}/{1}  移动 {2}  内力 {3}", S.I(show.hp), S.I(show.maxHp), S.I(b.MoveOf(show)), S.I(show.qi) + "/" + S.I(show.qiMax)), Art.Ink, 13, false);
         string wp = show.weapon >= 0 ? Loc.FOr("panel.weapon", "{0}：{1}", Defs.WeaponName(show.weapon), Defs.WeaponDesc(show.weapon)) : Loc.TOr("panel.no_weapon", "兵器：无");
         G.TextBox(x + 16, y + 64, w - 32, 36, wp + (show.atkBonus > 0 ? Loc.FOr("panel.trained", "；修炼 +{0} 伤", S.I(show.atkBonus)) : ""), Art.Ink2, 12, false, 0);
