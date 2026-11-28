@@ -219,6 +219,7 @@ public partial class Game {
 
     // ---------- 帧更新 ----------
     public void Update(double dt) {
+        this.updateCount = this.updateCount + 1;
         if (this.toastT > 0) { this.toastT = this.toastT - dt; }
         if (this.achToasts.Count > 0) {
             if (this.achT <= 0) { this.achT = 3.2; }
@@ -237,7 +238,10 @@ public partial class Game {
     double lastMx;
     double lastMy;
 
+    public int drawCount;
+    public int updateCount;
     public void Draw() {
+        this.drawCount = this.drawCount + 1;
         this.nav.padEnabled = this.state != SBattle && !this.paused;
         this.nav.Mouse(this.mx, this.my);
         if (Math.Abs(this.mx - this.lastMx) > 2 || Math.Abs(this.my - this.lastMy) > 2) { this.cursorMode = false; }
