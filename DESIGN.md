@@ -177,7 +177,7 @@
 | 设置 | 任意界面 Esc / 手柄 Start 打开：显示模式（窗口/无边框全屏，F11 切换）、窗口分辨率、帧率上限、总/音乐/音效/语音四路音量 + 静音、语言、9 个动作改键（冲突自动互换） | ⚠️ 编译 + 手柄巡检走过各页签；未人工逐项点验；语音无内容；语言页可在 10 种语言间切换（即时生效） |
 | 成就 | 21 个（`Ach`），本地存于存档，Steam API 名 `ACH_<大写ID>`（`Ach.SteamMapText()` → `AchievementMap`）；启动时补推已得成就；Overlay 打开 → 暂停 | ✅ 判定与映射有测试；⚠️ Steam 真库未测 |
 | 手柄 | 战斗：棋盘光标（十字键/左摇杆）、A 选择/走位/出招、B 取消/撤销、X 守势、Y 换人、LB/RB 换招、RT 收招、Back 撤销、Start 设置；其它界面：FocusNav 空间焦点导航 + 焦点框；底部按钮提示（Xbox/PS/Switch 字形）；键盘方向键同样能移动棋盘光标 | ✅ `WX_PADTEST=1` 虚拟手柄**只用按键**打通一整局（菜单→设置→地图→战斗→奖励/选人→集市/客栈/奇遇→首领→结局，944 次按键）；⚠️ 没接真手柄 |
-| 打包 | `tools/release/package-mac.sh ../../wuxia-tactics --name 江湖残局 --name-en "Jianghu Gambit" --bundle-id com.zangames.jianghugambit --version 0.1.0 --exe wuxia --category public.app-category.strategy-games --dmg --smoke 8` → universal .app 17M / zip 5.9M / dmg 7.6M | ✅ 构建、ad-hoc 签名、`--smoke` 通过；⚠️ 没在显示器上亲眼看过 .app 画面（见 tools/release README「交叉目标截图全白」） |
+| 打包 | `tools/release/package-mac.sh ../../wuxia-tactics --name 江湖残局 --name-en "Jianghu Gambit" --bundle-id com.zangames.jianghugambit --version 0.1.0 --exe wuxia --category public.app-category.strategy-games --dmg --smoke 8 --smoke-strict` | ✅ 2026-12-07 新引擎实测：arm64 .app 4.2M / zip 1.7M / dmg 1.8M，`--smoke-strict` 窗口截图 3/3 非空白，并人工看过主菜单截图；⚠ x86_64 切片在新引擎下白屏（zan-lang 问题，见 tools/release README 已知问题 4），暂只出 arm64；⚠ Developer ID 签名 + 公证需要开发者账号 |
 
 自动化环境变量：`WX_AUTOPLAY=N`（机器人经界面打 N 局）、`WX_PADTEST=N`（虚拟手柄打 N 局）、`WX_TOUR=<目录>`（巡演截图）、`WX_SHOTS=<目录>`、`WX_MUTE=1`、`WX_PROFILE_DIR=<目录>`。自动化默认**不读写真实存档和设置**。
 窗口类测试要求屏幕解锁、窗口不被遮挡——宿主在窗口不可见时停止渲染（Update 照跑、Draw 不调），即时模式 UI 不再登记控件。
