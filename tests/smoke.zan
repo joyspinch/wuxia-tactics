@@ -71,7 +71,8 @@ public class Smoke {
         e = b.AddEnemy(12, 3, 3);           // 铁塔 20 血
         int before = e.hp;
         c = Smoke.Dir(b, a1, 9, 3, 3);
-        int pred = b.HeroDamage(a1, 9, e, c.dir, true);
+        Smoke.Check(c != null, "刀客劈有落点");
+        int pred = c != null ? b.HeroDamage(a1, 9, e, c.dir, true) : 0;
         Smoke.Check(pred == 6, "夹击 3×1.5=5 + 合击 1 = 6，实得 " + S.I(pred));
         b.HeroAct(a1, 9, c);
         Smoke.Check(before - e.hp == 6, "实际扣血 6");
