@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
-using Pad;
-
+using Zan.Gamepad;
 using Platform;
 
 namespace Wx;
@@ -279,7 +278,7 @@ public partial class Game {
     }
 
     public void Key(int code) {
-        Pads.NoteKeyboard();
+        Gamepad.NoteKeyboard();
         if (this.FeedRebind(code)) { return; }
         if (code == 27) { this.Escape(); return; }
         if (this.KeyIs("mute", code)) { this.ToggleMute(); return; }

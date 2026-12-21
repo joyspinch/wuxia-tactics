@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Platform;
+using Zan.Gamepad;
 
 namespace Wx;
 
@@ -156,38 +157,37 @@ public partial class Game {
     // 方向映射到屏幕：十字键「上」= 屏幕右上（棋盘 y-1），符合等轴测直觉
     public void PadBattle() {
         Battle b = this.battle;
-        Gamepad g = Pads.Any();
-        if (b == null || !g.connected) { return; }
-        if (g.NavRepeat(Btn.Up)) { this.MoveCursor(0); }
-        if (g.NavRepeat(Btn.Down)) { this.MoveCursor(2); }
-        if (g.NavRepeat(Btn.Left)) { this.MoveCursor(3); }
-        if (g.NavRepeat(Btn.Right)) { this.MoveCursor(1); }
+        if (b == null || !Gamepad.Connected) { return; }
+        if (Gamepad.NavRepeat(GamepadButton.Up)) { this.MoveCursor(0); }
+        if (Gamepad.NavRepeat(GamepadButton.Down)) { this.MoveCursor(2); }
+        if (Gamepad.NavRepeat(GamepadButton.Left)) { this.MoveCursor(3); }
+        if (Gamepad.NavRepeat(GamepadButton.Right)) { this.MoveCursor(1); }
         if (b.phase != Battle.PPlayer) { return; }
         Unit u = this.Sel();
-        if (g.Pressed(Pads.ConfirmButton())) {
+        if (Gamepad.Pressed(Gamepad.ConfirmButton)) {
             if (this.cursor < 0) { this.MoveCursor(0); } else { this.BoardClick(this.cursor); }
         }
-        if (g.Pressed(Pads.BackButton())) {
+        if (Gamepad.Pressed(Gamepad.BackButton)) {
             if (this.selSkill >= 0) { this.selSkill = -1; } else { this.Undo(); }
         }
-        if (g.Pressed(Btn.North)) { this.NextHero(); this.CursorToSel(); }
-        if (g.Pressed(Btn.West) && u != null) { this.ToggleSkill(Defs.SkGuard); }
-        if ((g.Pressed(Btn.RB) || g.Pressed(Btn.LB)) && u != null) {
+        if (Gamepad.Pressed(GamepadButton.North)) { this.NextHero(); this.CursorToSel(); }
+        if (Gamepad.Pressed(GamepadButton.West) && u != null) { this.ToggleSkill(Defs.SkGuard); }
+        if ((Gamepad.Pressed(GamepadButton.RB) || Gamepad.Pressed(GamepadButton.LB)) && u != null) {
             // 在可用招式间轮换（含守势）
             List<int> list = new List<int>();
             for (int i = 0; i < u.skills.Count; i = i + 1) { if (b.CanUse(u, u.skills[i])) { list.Add(u.skills[i]); } }
             if (b.CanUse(u, Defs.SkGuard)) { list.Add(Defs.SkGuard); }
             if (list.Count > 0) {
                 int cur = list.IndexOf(this.selSkill);
-                int step = g.Pressed(Btn.RB) ? 1 : -1;
+                int step = Gamepad.Pressed(GamepadButton.RB) ? 1 : -1;
                 int nx = cur < 0 ? (step > 0 ? 0 : list.Count - 1) : cur + step;
                 if (nx < 0 || nx >= list.Count) { this.selSkill = -1; }
                 else { this.selSkill = list[nx]; this.pvKey = -1; this.CursorToChoice(); }
                 Sound.Tick();
             }
         }
-        if (g.Pressed(Btn.Back)) { this.Undo(); }
-        if (g.Pressed(Btn.RT)) { this.EndTurn(); }
+        if (Gamepad.Pressed(GamepadButton.Back)) { this.Undo(); }
+        if (Gamepad.Pressed(GamepadButton.RT)) { this.EndTurn(); }
     }
 
     void CursorToSel() {

@@ -1,7 +1,7 @@
 using System;
 using System.Collections.Generic;
 using Platform;
-using Pad;
+using Zan.Gamepad;
 
 namespace Wx;
 

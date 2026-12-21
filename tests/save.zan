@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using System.Collections.Generic;
 using Platform;
+using Zan.Sdk.Steam;
 using Wx;
 
 // 存档文件层测试：旧档迁移、往返、损坏回退、.bak 恢复、成就判定。
@@ -67,7 +68,7 @@ public class SaveTest {
         if (SaveTest.fail > 0) { Environment.Exit(1); }
     }
     static void AchievementMapCheck() {
-        Steam.AchievementMap map = Steam.AchievementMap.Parse(Ach.SteamMapText());
+        AchievementMap map = AchievementMap.Parse(Ach.SteamMapText());
         Check(map.Count == Ach.Count() && map.Errors.Count == 0, "Steam 成就映射表");
         Check(map.SteamName("boss_nodmg") == "ACH_BOSS_NODMG", "映射名");
     }

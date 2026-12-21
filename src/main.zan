@@ -5,8 +5,8 @@ using Zan.Game.Kit;
 using Zan.Game.Foundation.Gui;
 using Wx;
 using Platform;
-using Steam;
-using Pad;
+using Zan.Sdk.Steam;
+using Zan.Gamepad;
 
 // 2026-12 新引擎删除了原生 zan_gui 驱动和窗口截图接口，这里保留为空操作。
 // 发行冒烟改用 tools/release 的外部窗口截图（screencapture）验证画面。
@@ -181,7 +181,7 @@ public class Director {
 
 // 手柄巡检：WX_PADTEST=<局数>。注入虚拟手柄，只用按钮/十字键操作，打完整局（菜单、地图、战斗、奖励、集市、客栈、奇遇、设置、结局）。
 public class PadPilot {
-    VirtualBackend v;
+    VirtualGamepad v;
     int held = -1;
     double cool;
     public int runsLeft;
@@ -199,9 +199,9 @@ public class PadPilot {
     public PadPilot(int runs, string shotDir) {
         this.runsLeft = runs;
         this.shotDir = shotDir;
-        this.v = new VirtualBackend();
-        Pads.Init(this.v);
-        this.v.Connect(0, Layout.Xbox, "Virtual Xbox");
+        this.v = new VirtualGamepad();
+        Gamepad.Init(this.v);
+        this.v.Connect(0, GamepadLayout.Xbox, "Virtual Xbox");
     }
 
     public Wx.Game dbg;
@@ -218,8 +218,8 @@ public class PadPilot {
     // 用十字键把焦点挪到 (tx,ty) 所在控件，然后按确认
     void FocusTo(Wx.Game g, double tx, double ty) {
         double[] r = new double[4];
-        if (!g.nav.visible || !g.nav.FocusRect(r)) { this.Press(Btn.Down); return; }
-        if (tx >= r[0] && tx < r[0] + r[2] && ty >= r[1] && ty < r[1] + r[3]) { this.Press(Btn.South); this.stuck = 0; return; }
+        if (!g.nav.visible || !g.nav.FocusRect(r)) { this.Press(GamepadButton.Down); return; }
+        if (tx >= r[0] && tx < r[0] + r[2] && ty >= r[1] && ty < r[1] + r[3]) { this.Press(GamepadButton.South); this.stuck = 0; return; }
         double cx = r[0] + r[2] / 2; double cy = r[1] + r[3] / 2;
         if (this.sinceChange > 5970) { Console.WriteLine("  trace focus=" + S.I((int)cx) + "," + S.I((int)cy) + " target=" + S.I((int)tx) + "," + S.I((int)ty) + " stuck=" + S.I(this.stuck)); }
         int fx = (int)cx; int fy = (int)cy;
@@ -228,16 +228,16 @@ public class PadPilot {
         double dx = tx - cx; double dy = ty - cy;
         bool horiz = Math.Abs(dx) > Math.Abs(dy);
         if (this.stuck % 4 >= 2) { horiz = !horiz; }
-        if (horiz) { this.Press(dx > 0 ? Btn.Right : Btn.Left); } else { this.Press(dy > 0 ? Btn.Down : Btn.Up); }
+        if (horiz) { this.Press(dx > 0 ? GamepadButton.Right : GamepadButton.Left); } else { this.Press(dy > 0 ? GamepadButton.Down : GamepadButton.Up); }
     }
 
     void CursorTo(Wx.Game g, int tile) {
-        if (g.cursor < 0 || !g.cursorMode) { this.Press(Btn.Up); return; }
+        if (g.cursor < 0 || !g.cursorMode) { this.Press(GamepadButton.Up); return; }
         int cx = g.cursor % 8; int cy = g.cursor / 8;
         int tx = tile % 8; int ty = tile / 8;
-        if (cx < tx) { this.Press(Btn.Right); } else if (cx > tx) { this.Press(Btn.Left); }
-        else if (cy < ty) { this.Press(Btn.Down); } else if (cy > ty) { this.Press(Btn.Up); }
-        else { this.Press(Btn.South); }
+        if (cx < tx) { this.Press(GamepadButton.Right); } else if (cx > tx) { this.Press(GamepadButton.Left); }
+        else if (cy < ty) { this.Press(GamepadButton.Down); } else if (cy > ty) { this.Press(GamepadButton.Up); }
+        else { this.Press(GamepadButton.South); }
     }
 
     int sigState = -1; int sigRound = -1; int sigNode = -2; int sinceChange;
@@ -266,11 +266,11 @@ public class PadPilot {
         if (g.state == Wx.Game.SSettings) {
             if (g.settingsTab < 3) { this.FocusTo(g, 330 + (g.settingsTab + 1) * 160 + 70, 132); return false; }
             this.settingsChecked = true;
-            this.Press(Btn.East);
+            this.Press(GamepadButton.East);
             return false;
         }
         if (g.state == Wx.Game.SMap) {
-            if (!this.settingsChecked) { this.Press(Btn.Start); return false; }
+            if (!this.settingsChecked) { this.Press(GamepadButton.Start); return false; }
             int id = Bot.PickNode(r);
             this.FocusTo(g, g.NodeX(r.nodes[id]), g.NodeY(r.nodes[id]));
             return false;
@@ -324,25 +324,25 @@ public class PadPilot {
         if (this.plan == null) {
             this.plan = Bot.Best(b);
             this.planSteps = 0;
-            if (this.plan == null) { this.Press(Btn.RT); return false; }
+            if (this.plan == null) { this.Press(GamepadButton.RT); return false; }
         }
         this.planSteps = this.planSteps + 1;
-        if (this.planSteps > 80) { this.plan = null; this.Press(Btn.RT); return false; }
+        if (this.planSteps > 80) { this.plan = null; this.Press(GamepadButton.RT); return false; }
         BotPlan p = this.plan;
         Unit u = b.ByUid(p.uid);
         if (u == null || !u.alive || u.acted) { this.plan = null; return false; }
-        if (g.selUid != p.uid) { if (g.selSkill >= 0) { this.Press(Btn.East); } else { this.Press(Btn.North); } return false; }
+        if (g.selUid != p.uid) { if (g.selSkill >= 0) { this.Press(GamepadButton.East); } else { this.Press(GamepadButton.North); } return false; }
         if (!u.moved && (u.x != p.mx || u.y != p.my)) {
-            if (g.selSkill >= 0) { this.Press(Btn.East); return false; }
+            if (g.selSkill >= 0) { this.Press(GamepadButton.East); return false; }
             this.CursorTo(g, p.my * 8 + p.mx);
             return false;
         }
         if (g.selSkill != p.skill) {
-            if (p.skill == Defs.SkGuard) { this.Press(Btn.West); } else { this.Press(Btn.RB); }
+            if (p.skill == Defs.SkGuard) { this.Press(GamepadButton.West); } else { this.Press(GamepadButton.RB); }
             return false;
         }
         List<Choice> cs = b.Choices(u, p.skill);
-        if (p.choice < 0 || p.choice >= cs.Count) { this.plan = null; this.Press(Btn.RT); return false; }
+        if (p.choice < 0 || p.choice >= cs.Count) { this.plan = null; this.Press(GamepadButton.RT); return false; }
         Choice c = cs[p.choice];
         int target = c.ay * 8 + c.ax;
         this.CursorTo(g, target);
@@ -382,7 +382,7 @@ public class Loop : IGuiHostLoop {
         if (!this.automation) { Display.Apply(host, st); }
         this.limiter = new FrameLimiter(st.fpsCap);
         // 手柄（WX_PADTEST 时已注入虚拟手柄）
-        if (this.padPilot == null) { Pads.Init(); }
+        if (this.padPilot == null) { Gamepad.Init(); }
         // Steam：找不到库 / 没开客户端时全部空操作
         if (!this.automation) {
             Steam.Init(SteamAppId);
@@ -401,7 +401,7 @@ public class Loop : IGuiHostLoop {
     public void Event(GuiHost host, int kind, int code) {
         Wx.Game g = this.game;
         if (kind == 2) {
-            Pads.NoteKeyboard();
+            Gamepad.NoteKeyboard();
             if (code == 0) { g.clicked = true; }
             else if (code == 1) { g.rclicked = true; }
         } else if (kind == 4) {
@@ -430,7 +430,7 @@ public class Loop : IGuiHostLoop {
         if (sec > 0.05) { sec = 0.05; }
         if (sec <= 0) { sec = 1.0 / 60.0; }
         if (this.padPilot != null && this.padPilot.Tick(g, sec)) { host.RequestStop(); }
-        Pads.Update(sec);
+        Gamepad.Update(sec);
         g.PadUpdate();
         if (this.director != null && this.director.Tick(g, sec)) { host.RequestStop(); }
         sec = sec * this.speed;
@@ -463,7 +463,7 @@ public class Loop : IGuiHostLoop {
         // 本次运行遇到的缺键（巡演时每种语言都必须为空）
         string rep = Environment.GetEnvironmentVariable("WX_LOC_REPORT");
         Loc.WriteMissingReport(rep != null && rep != "" ? rep : System.IO.Path.Combine(AppPaths.Logs(), "loc-missing.json"));
-        Pads.Shutdown();
+        Gamepad.Shutdown();
         Steam.Shutdown();
     }
 }

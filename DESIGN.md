@@ -172,7 +172,7 @@
 
 | 项 | 实现 | 状态 |
 |---|---|---|
-| 构建 | `build.sh` 引 `common/platform/src`、`common/steam/src`、`common/input/src`；macOS 自动补 `ZAN_LIB_PATH`（交叉目标缺 libobjc） | ✅ 实测 |
+| 构建 | `build.sh` 引 `common/platform/src`、`Zan.Sdk.Steam/src`、`Zan.Gamepad/src`；macOS 自动补 `ZAN_LIB_PATH`（交叉目标缺 libobjc） | ✅ 实测 |
 | 存档 | `src/game/Meta.zan`（纯数据）+ `src/view/Profile.zan`（AppPaths + SafeSave，版本 2 + CRC32，原子写 + .bak）；首次启动迁移旧版 `~/.wuxia-tactics/profile.txt` → `profile.txt.migrated` | ✅ `tests/save.zan` 16 项（迁移、往返、.bak 恢复、全坏另存 .corrupt、坏值容错、成就判定、Steam 映射） |
 | 设置 | 任意界面 Esc / 手柄 Start 打开：显示模式（窗口/无边框全屏，F11 切换）、窗口分辨率、帧率上限、总/音乐/音效/语音四路音量 + 静音、语言、9 个动作改键（冲突自动互换） | ⚠️ 编译 + 手柄巡检走过各页签；未人工逐项点验；语音无内容；语言页可在 10 种语言间切换（即时生效） |
 | 成就 | 21 个（`Ach`），本地存于存档，Steam API 名 `ACH_<大写ID>`（`Ach.SteamMapText()` → `AchievementMap`）；启动时补推已得成就；Overlay 打开 → 暂停 | ✅ 判定与映射有测试；⚠️ Steam 真库未测 |
