@@ -365,6 +365,8 @@ public class Loop : IGuiHostLoop {
     const uint SteamAppId = 0;
 
     public void Start(GuiHost host) {
+        bool ready = false;
+        try {
         AppPaths.Init("ZanGames", "JianghuGambit");
         Sound.Init();
         this.game = new Wx.Game();
@@ -396,6 +398,10 @@ public class Loop : IGuiHostLoop {
         for (int i = 0; i < owned.Count; i = i + 1) { this.steamAch.Unlock(owned[i]); }
         Wx.Game g = this.game;
         Steam.OnOverlayChanged = (bool on) => { if (on) { g.paused = true; } };
+        ready = true;
+        } finally {
+            if (!ready) { Sound.Shutdown(); Gamepad.Shutdown(); Steam.Shutdown(); }
+        }
     }
 
     public void Event(GuiHost host, int kind, int code) {
@@ -459,12 +465,16 @@ public class Loop : IGuiHostLoop {
     }
 
     public void Stop(GuiHost host) {
-        this.game.SaveSettings();
-        // 本次运行遇到的缺键（巡演时每种语言都必须为空）
-        string rep = Environment.GetEnvironmentVariable("WX_LOC_REPORT");
-        Loc.WriteMissingReport(rep != null && rep != "" ? rep : System.IO.Path.Combine(AppPaths.Logs(), "loc-missing.json"));
-        Gamepad.Shutdown();
-        Steam.Shutdown();
+        try {
+            if (this.game != null) { this.game.SaveSettings(); }
+            // 本次运行遇到的缺键（巡演时每种语言都必须为空）
+            string rep = Environment.GetEnvironmentVariable("WX_LOC_REPORT");
+            Loc.WriteMissingReport(rep != null && rep != "" ? rep : System.IO.Path.Combine(AppPaths.Logs(), "loc-missing.json"));
+        } finally {
+            Sound.Shutdown();
+            Gamepad.Shutdown();
+            Steam.Shutdown();
+        }
     }
 }
 
