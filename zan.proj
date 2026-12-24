@@ -1,0 +1,6 @@
+name = wuxia-tactics
+type = gui
+entry = src/main.zan
+target = exe
+gen.embed = lang
+capabilities = ["Clipboard", "File", "Native", "Net", "Process"]
